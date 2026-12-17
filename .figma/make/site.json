@@ -1,0 +1,10 @@
+{
+  "description": "Browse and book DET-licensed JVC vacation studios with transparent pricing and WhatsApp concierge support, or request a free rental income estimate for your Dubai home.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
