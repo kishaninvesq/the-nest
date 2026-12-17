@@ -194,7 +194,11 @@ export function CodeInput({ sentTo, onDone }: { sentTo: string; onDone: () => vo
   const [wait, setWait] = useState(30);
   const boxes = useRef<Array<HTMLInputElement | null>>([]);
   const id = useId();
-  useEffect(() => boxes.current[0]?.focus(), []);
+  useEffect(() => {
+    // After the dialog around it has taken focus for itself.
+    const timer = setTimeout(() => boxes.current[0]?.focus());
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => {
     if (!wait) return;
     const timer = setTimeout(() => setWait(wait - 1), 1000);

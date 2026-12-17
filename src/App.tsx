@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX } from "react";
+import { lazy, Suspense, useEffect, useRef, type JSX } from "react";
 import { studioBySlug } from "./booking";
 import { buildingPages, posts } from "./content";
 import { DesignSpec } from "./DesignSpec";
@@ -21,6 +21,9 @@ import { ErrorBoundary, Maintenance, NotFound, ServerError } from "./pages/Syste
 import { scrollToHash, usePath } from "./router";
 import { SiteDialogs } from "./site";
 import { SiteProvider } from "./store";
+
+/** The team's admin. Loaded only when someone opens it, so guests never download it. */
+const Hq = lazy(() => import("./hq/Hq"));
 
 /** Pages with one fixed address. */
 const simple: Record<string, [string, () => JSX.Element]> = {
@@ -47,6 +50,15 @@ const simple: Record<string, [string, () => JSX.Element]> = {
 function route(path: string) {
   const [section, id, step] = path.slice(1).split("/");
   const studio = id ? studioBySlug(id) : undefined;
+  if (section === "hq")
+    return {
+      title: "HQ",
+      page: (
+        <Suspense fallback={null}>
+          <Hq path={path} />
+        </Suspense>
+      ),
+    };
   if (path in simple) return { title: simple[path][0], page: simple[path][1]() };
   const building = buildingPages.find(({ slug }) => section === "stays" && slug === id);
   if (building && !step)
@@ -78,6 +90,7 @@ export default function App() {
   const rtl = query.get("direction") === "rtl";
   const spec = query.get("view") === "spec";
   const { title, page } = route(path);
+  const admin = path.split("/")[1] === "hq";
   const firstPath = useRef(path);
   useEffect(() => {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
@@ -94,8 +107,8 @@ export default function App() {
   }, [path]);
   return (
     <SiteProvider>
-      <ErrorBoundary key={path}>{spec ? <DesignSpec /> : page}</ErrorBoundary>
-      <SiteDialogs />
+      <ErrorBoundary key={admin ? "hq" : path}>{spec ? <DesignSpec /> : page}</ErrorBoundary>
+      {!admin && <SiteDialogs />}
     </SiteProvider>
   );
 }

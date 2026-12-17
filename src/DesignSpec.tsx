@@ -119,6 +119,20 @@ const otherPages: [string, [string, string][]][] = [
     ],
   ],
   [
+    "Nest HQ (admin)",
+    [
+      ["Dashboard", "/hq"],
+      ["Calendar", "/hq/calendar"],
+      ["Bookings", "/hq/bookings"],
+      ["ID review", "/hq/compliance"],
+      ["Payouts", "/hq/owners"],
+      ["Reports", "/hq/reports"],
+      ["Phone app", "/hq/app"],
+      ["Sign in", "/hq/sign-in"],
+      ["Waiting on the client", "/hq/settings"],
+    ],
+  ],
+  [
     "Emails and WhatsApp",
     [
       ["With sample data", "/templates"],

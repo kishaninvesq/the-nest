@@ -13,7 +13,7 @@ import {
 } from "./booking";
 import { price } from "./nest";
 
-function save(name: string, type: string, content: string) {
+export function save(name: string, type: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement("a");
   link.href = url;
@@ -53,7 +53,6 @@ export function downloadCalendar(booking: Booking) {
   );
 }
 
-/** A one-page PDF written by hand: two columns of Helvetica, which every reader has built in. */
 export function downloadReceipt(booking: Booking) {
   const stay = bookingStay(booking);
   const studio = studioBySlug(booking.slug)!;
@@ -75,6 +74,11 @@ export function downloadReceipt(booking: Booking) {
     [""],
     [`Security deposit: ${price(fees.deposit, "AED")} hold at check-in, not charged.`],
   ];
+  savePdf(`${booking.ref}-receipt.pdf`, lines);
+}
+
+/** A one-page PDF written by hand: two columns of Helvetica, which every reader has built in. */
+export function savePdf(name: string, lines: [string, string?][]) {
   // Standard PDF fonts only cover Latin text, so anything else becomes a plain equivalent.
   const clean = (text: string) =>
     text
@@ -108,5 +112,5 @@ export function downloadReceipt(booking: Booking) {
   file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   file += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
   file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF`;
-  save(`${booking.ref}-receipt.pdf`, "application/pdf", file);
+  save(name, "application/pdf", file);
 }
