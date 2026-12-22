@@ -523,8 +523,13 @@ export function DataTable<T>({
                     />
                   </td>
                 )}
-                {visible.map((column) => (
-                  <td key={column.key} className={column.end ? "end" : ""}>
+                {visible.map((column, index) => (
+                  // The label lets a row read as a card on a phone, where the header row is hidden.
+                  <td
+                    key={column.key}
+                    data-label={column.label}
+                    className={`${column.end ? "end" : ""} ${index === 0 ? "is-lead" : ""}`}
+                  >
                     {column.cell(row)}
                   </td>
                 ))}

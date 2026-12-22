@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Icon } from "../nest";
+import { Button, Icon, IconButton } from "../nest";
 import { endOf, fullDay, isSale, savedReplies, unitById } from "./data";
 import { useHq } from "./store";
 import { Avatar, Chip, Facts, ReadinessMeter, StageChip } from "./ui";
@@ -16,6 +16,10 @@ export function Inbox() {
   const [current, setCurrent] = useState(threads[0].id);
   const [text, setText] = useState("");
   const [note, setNote] = useState(false);
+  // On narrow screens one pane shows at a time: the list, then the open conversation.
+  const [pane, setPane] = useState<"list" | "thread">("list");
+  // Below 1280 the booking panel opens over the thread from a button.
+  const [context, setContext] = useState(false);
   const thread = threads.find(({ id }) => id === current) ?? threads[0];
   const booking = bookings
     .filter((one) => one.guest === thread.ref && isSale(one) && one.state === "active")
@@ -30,7 +34,7 @@ export function Inbox() {
     setText("");
   }
   return (
-    <div className="inbox">
+    <div className={`inbox ${context ? "is-context" : ""}`} data-pane={pane}>
       <ul className="inbox-list" aria-label="Conversations">
         {threads.map((one, index) => {
           const last = one.messages.at(-1);
@@ -45,6 +49,7 @@ export function Inbox() {
                   setCurrent(one.id);
                   readThread(one.id);
                   setText("");
+                  setPane("thread");
                 }}
               >
                 <Avatar name={one.ref} />
@@ -74,11 +79,29 @@ export function Inbox() {
       </ul>
       <section className="inbox-thread" aria-label={`Conversation with ${thread.ref}`}>
         <header>
+          <IconButton
+            icon="left"
+            label="Back to conversations"
+            className="inbox-back"
+            onClick={() => {
+              setPane("list");
+              setContext(false);
+            }}
+          />
           <h2>{thread.ref}</h2>
           <Chip tone="neutral" icon={via[thread.via][1]}>
             {via[thread.via][0]}
           </Chip>
           <span>Assigned to {thread.who}</span>
+          <Button
+            variant="secondary"
+            className="inbox-context"
+            aria-expanded={context}
+            onClick={() => setContext(!context)}
+          >
+            <Icon name="info" size={16} />
+            Booking
+          </Button>
         </header>
         <div className="thread" role="log">
           {thread.messages.map(({ from, text, at }, index) => (
@@ -135,7 +158,17 @@ export function Inbox() {
           </div>
         </form>
       </section>
-      <aside className="inbox-side" aria-label="Booking">
+      <aside
+        className="inbox-side"
+        aria-label="Booking"
+        onKeyDown={(event) => event.key === "Escape" && setContext(false)}
+      >
+        <IconButton
+          icon="close"
+          label="Close the booking panel"
+          className="inbox-context"
+          onClick={() => setContext(false)}
+        />
         {booking ? (
           <>
             <h2>{unitById(booking.unit).code}</h2>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, Menu } from "../controls";
 import { Button, Icon, IconButton, type IconName } from "../nest";
 import { Link, navigate, previewState } from "../router";
@@ -21,6 +21,7 @@ import { Today } from "./Today";
 import { Avatar } from "./ui";
 import "./hq.css";
 import "./hq2026.css";
+import "./hq-responsive.css";
 
 type Screen = {
   path: string;
@@ -119,19 +120,70 @@ const extra: Screen[] = [
 ];
 export const screens = [...groups.flatMap(([, list]) => list), ...extra];
 
+/**
+ * Four ways to show the same navigation, picked by the width of the window:
+ * wide ≥ 1280 sidebar · rail 900–1279 icons that widen on hover · drawer 600–899 behind a menu
+ * button · phone < 600 a tab bar along the bottom with "More" for everything else.
+ */
+export type Layout = "wide" | "rail" | "drawer" | "phone";
+const layoutQueries: [Layout, string][] = [
+  ["phone", "(max-width: 599px)"],
+  ["drawer", "(max-width: 899px)"],
+  ["rail", "(max-width: 1279px)"],
+];
+const currentLayout = (): Layout =>
+  layoutQueries.find(([, query]) => window.matchMedia(query).matches)?.[0] ?? "wide";
+export function useLayout() {
+  const [layout, setLayout] = useState(currentLayout);
+  useEffect(() => {
+    const lists = layoutQueries.map(([, query]) => window.matchMedia(query));
+    const update = () => setLayout(currentLayout());
+    lists.forEach((list) => list.addEventListener("change", update));
+    return () => lists.forEach((list) => list.removeEventListener("change", update));
+  }, []);
+  return layout;
+}
+/** Touch sizes: the tablet and phone layouts. */
+const isTouch = (layout: Layout) => layout === "drawer" || layout === "phone";
+
+/** The waiting counts shown on the menu, the rail and the phone tab bar. */
+function useNavCounts() {
+  const hq = useHq();
+  const active = hq.bookings.filter(({ state }) => state === "active");
+  const counts: Record<string, number> = {
+    inbox: hq.threads.filter(({ unread }) => unread).length,
+    compliance: active.filter(({ id }) => id === "uploaded").length,
+    operations: hq.tasks.filter(({ due, status }) => due === 0 && status !== "Ready" && status !== "Done" && status !== "Inspected").length,
+  };
+  /** Red only when something can't wait, such as an ID missing for someone arriving today. */
+  const urgent: Record<string, boolean> = {
+    compliance: active.some(({ id, start }) => id === "missing" && start === 0),
+  };
+  return { counts, urgent };
+}
+
 function Sidebar({
   current,
   small,
   setSmall,
   onHelp,
+  mode = "wide",
+  onClose,
+  onPeek,
 }: {
   current: string;
   small: boolean;
   setSmall: (small: boolean) => void;
   onHelp: () => void;
+  /** "rail" overlays the page while it peeks; "drawer" sits inside the menu sheet. */
+  mode?: "wide" | "rail" | "drawer";
+  onClose?: () => void;
+  onPeek?: (peek: boolean) => void;
 }) {
   const hq = useHq();
-  const { role, threads, bookings } = hq;
+  const { role } = hq;
+  const { counts, urgent } = useNavCounts();
+  const nav = useRef<HTMLElement>(null);
   const groupFor = (path: string) =>
     groups.find(([name, list]) => name !== "Overview" && list.some((one) => one.path === path))?.[0];
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
@@ -144,16 +196,6 @@ function Sidebar({
   }, [current]);
   const toggleGroup = (name: string) =>
     setExpanded((prev) => ({ ...prev, [name]: !prev[name] }));
-  const active = bookings.filter(({ state }) => state === "active");
-  const counts: Record<string, number> = {
-    inbox: threads.filter(({ unread }) => unread).length,
-    compliance: active.filter(({ id }) => id === "uploaded").length,
-    operations: hq.tasks.filter(({ due, status }) => due === 0 && status !== "Ready" && status !== "Done" && status !== "Inspected").length,
-  };
-  /** Red only when something can't wait, such as an ID missing for someone arriving today. */
-  const urgent: Record<string, boolean> = {
-    compliance: active.some(({ id, start }) => id === "missing" && start === 0),
-  };
   const item = ({ path, label, icon }: Screen) => (
     <li key={path}>
       <Link
@@ -172,8 +214,32 @@ function Sidebar({
       </Link>
     </li>
   );
+  // The rail widens over the page while the pointer or keyboard focus is in it.
+  const peekProps =
+    mode === "rail"
+      ? {
+          onMouseEnter: () => onPeek?.(true),
+          onMouseLeave: () => {
+            if (!nav.current?.contains(document.activeElement)) onPeek?.(false);
+          },
+          onFocus: () => onPeek?.(true),
+          onBlur: (event: FocusEvent) => {
+            if (!nav.current?.contains(event.relatedTarget as Node)) onPeek?.(false);
+          },
+          onKeyDown: (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || small) return;
+            onPeek?.(false);
+            (document.activeElement as HTMLElement | null)?.blur();
+          },
+        }
+      : {};
   return (
-    <nav className={`hq-sidebar ${small ? "is-small" : ""}`} aria-label="Nest HQ">
+    <nav
+      ref={nav}
+      className={`hq-sidebar ${small ? "is-small" : ""} is-${mode} ${mode === "rail" && !small ? "is-peek" : ""}`}
+      aria-label="Nest HQ"
+      {...peekProps}
+    >
       <div className="hq-brand">
         <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" width="24" height="24">
           <path d="m20 2 18 18-18 18L2 20 20 2Z" />
@@ -182,11 +248,14 @@ function Sidebar({
         <span>
           THE NEST <b>HQ</b>
         </span>
-        <IconButton
-          icon={small ? "right" : "left"}
-          label={small ? "Widen the menu" : "Narrow the menu"}
-          onClick={() => setSmall(!small)}
-        />
+        {mode === "wide" && (
+          <IconButton
+            icon={small ? "right" : "left"}
+            label={small ? "Widen the menu" : "Narrow the menu"}
+            onClick={() => setSmall(!small)}
+          />
+        )}
+        {mode === "drawer" && <IconButton icon="close" label="Close the menu" onClick={onClose} />}
       </div>
       {role !== "owner" && (
         <Menu
@@ -260,6 +329,8 @@ function Sidebar({
 /** Role switching, density, theme and sign out. The same menu sits on the sidebar card and the top bar. */
 function AccountMenu({ card = false }: { card?: boolean }) {
   const { role, setRole, me, density, setDensity, theme, setTheme } = useHq();
+  // Touch sizes keep their roomy rows, so the density choice only shows with a mouse-sized layout.
+  const touch = isTouch(useLayout());
   return (
     <Menu
       label={`Account: ${me}, ${roles[role].label}`}
@@ -274,10 +345,14 @@ function AccountMenu({ card = false }: { card?: boolean }) {
             navigate("/hq");
           },
         })),
-        {
-          label: density === "compact" ? "Comfortable rows" : "Compact rows",
-          onSelect: () => setDensity(density === "compact" ? "comfortable" : "compact"),
-        },
+        ...(touch
+          ? []
+          : [
+              {
+                label: density === "compact" ? "Comfortable rows" : "Compact rows",
+                onSelect: () => setDensity(density === "compact" ? "comfortable" : "compact"),
+              },
+            ]),
         {
           label: theme === "dark" ? "Light theme" : "Dark theme",
           onSelect: () => setTheme(theme === "dark" ? "light" : "dark"),
@@ -447,13 +522,22 @@ function TopBar({
   crumbs,
   onSearch,
   owner = false,
+  layout = "wide",
+  onMenu,
 }: {
   crumbs: { label: string; to?: string }[];
   onSearch: () => void;
   owner?: boolean;
+  layout?: Layout;
+  /** Opens the menu drawer on tablets. */
+  onMenu?: () => void;
 }) {
   const hq = useHq();
   const { role } = hq;
+  const touch = isTouch(layout);
+  const title = crumbs.at(-1)?.label ?? "";
+  // A detail page on a phone gets a back arrow to its list instead of the logo.
+  const back = layout === "phone" && crumbs.length > 1 ? crumbs[0] : null;
   const alerts = owner ? [] : alertsFor(hq);
   const [bell, setBell] = useState(false);
   const can = (path: string) => canOpen(role, path);
@@ -485,27 +569,49 @@ function TopBar({
     ...(can("website") ? [{ label: "Article", onSelect: () => navigate("/hq/website") }] : []),
   ];
   return (
-    <header className="hq-top">
-      <ol className="crumbs" aria-label="You are here">
-        {crumbs.map(({ label, to }, index) => (
-          <li key={label}>
-            {to && index < crumbs.length - 1 ? (
-              <Link to={to}>{label}</Link>
-            ) : (
-              <span aria-current={index === crumbs.length - 1 ? "page" : undefined}>{label}</span>
-            )}
-          </li>
-        ))}
-      </ol>
-      {!owner && (
-        <button type="button" className="hq-search" onClick={onSearch}>
-          <Icon name="search" size={16} />
-          Search or jump to…
-          <kbd>⌘K</kbd>
-        </button>
+    <header className={`hq-top is-${layout}`}>
+      {touch ? (
+        <div className="hq-top-start">
+          {back ? (
+            <Link to={back.to ?? "/hq"} className="icon-btn top-back" aria-label={`Back to ${back.label}`}>
+              <Icon name="left" />
+            </Link>
+          ) : layout === "drawer" && onMenu ? (
+            <IconButton icon="menu" label="Open the menu" className="top-menu" onClick={onMenu} />
+          ) : (
+            <svg className="top-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none" width="24" height="24">
+              <path d="m20 2 18 18-18 18L2 20 20 2Z" />
+              <path d="m9 22 11-11 11 11m-19 4 8-8 8 8m-11 3 3-3 3 3" />
+            </svg>
+          )}
+          <p className="top-title" aria-current="page">
+            {title}
+          </p>
+        </div>
+      ) : (
+        <ol className="crumbs" aria-label="You are here">
+          {crumbs.map(({ label, to }, index) => (
+            <li key={label}>
+              {to && index < crumbs.length - 1 ? (
+                <Link to={to}>{label}</Link>
+              ) : (
+                <span aria-current={index === crumbs.length - 1 ? "page" : undefined}>{label}</span>
+              )}
+            </li>
+          ))}
+        </ol>
       )}
+      {!owner &&
+        (touch ? null : (
+          <button type="button" className="hq-search" onClick={onSearch}>
+            <Icon name="search" size={16} />
+            Search or jump to…
+            <kbd>⌘K</kbd>
+          </button>
+        ))}
       <div className="hq-top-end">
-        <span className="sample-flag">Sample data</span>
+        {layout !== "phone" && <span className="sample-flag">Sample data</span>}
+        {!owner && touch && <IconButton icon="search" label="Search" onClick={onSearch} />}
         {!owner && (
           <>
             <div className="bell">
@@ -534,9 +640,91 @@ function TopBar({
             )}
           </>
         )}
-        <AccountMenu />
+        {/* On a phone staff reach the account menu from "More"; owners have no "More", so it stays here. */}
+        {(layout !== "phone" || owner) && <AccountMenu />}
       </div>
     </header>
+  );
+}
+
+/** The phone's tab bar. Four places the role uses most, then "More" for the rest of the menu. */
+function TabBar({ current, onMore, moreOpen }: { current: string; onMore: () => void; moreOpen: boolean }) {
+  const { role } = useHq();
+  const { counts, urgent } = useNavCounts();
+  const order =
+    role === "ops"
+      ? ["", "operations", "calendar", "properties"]
+      : ["", "calendar", "inbox", "operations", "bookings", "payments", "leads", "reviews", "website", "properties"];
+  const names: Record<string, string> = { "": "Today", operations: "Tasks" };
+  const tabs = order
+    .filter((path) => canOpen(role, path))
+    .slice(0, 4)
+    .map((path) => screens.find((one) => one.path === path)!);
+  const onTab = tabs.some(({ path }) => path === current);
+  return (
+    <nav className="hq-tabbar" aria-label="Main">
+      <ul>
+        {tabs.map(({ path, label, icon }) => (
+          <li key={path}>
+            <Link to={`/hq${path && `/${path}`}`} aria-current={!moreOpen && current === path ? "page" : undefined}>
+              <span className="tab-icon">
+                <Icon name={icon} size={22} />
+                {counts[path] > 0 && (
+                  <span className={`count ${urgent[path] ? "is-urgent" : ""}`}>
+                    {counts[path]}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
+              </span>
+              {names[path] ?? label}
+            </Link>
+          </li>
+        ))}
+        <li>
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-current={moreOpen || !onTab ? "page" : undefined}
+            onClick={onMore}
+          >
+            <span className="tab-icon">
+              <Icon name="dots" size={22} />
+            </span>
+            More
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+/** The whole menu in a sheet: from the menu button on tablets and from "More" on phones. */
+function NavDrawer({ onClose, children, phone }: { onClose: () => void; children: ReactNode; phone: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={`nav-drawer ${phone ? "is-phone" : ""}`}
+      aria-label="Menu"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }
 
@@ -621,26 +809,25 @@ function HqToast() {
   );
 }
 
-const useNarrow = () => {
-  const query = "(max-width: 760px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setNarrow(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return narrow;
-};
-
 function Frame({ path }: { path: string }) {
   const { role, density, theme, open, booking, me } = useHq();
   const [first = "", ...rest] = path.split("/").slice(2);
-  // At 1280 and below the menu starts as the icon rail.
-  const [small, setSmall] = useState(() => window.matchMedia("(max-width: 1320px)").matches);
+  const layout = useLayout();
+  // On wide screens the menu can be narrowed to the icon rail, and that choice is remembered.
+  const [small, setSmallState] = useState(() => localStorage.getItem("hq-menu") === "small");
+  const setSmall = (next: boolean) => {
+    setSmallState(next);
+    localStorage.setItem("hq-menu", next ? "small" : "wide");
+  };
+  const [peek, setPeek] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [searching, setSearching] = useState(previewState() === "search");
   const [help, setHelp] = useState(false);
-  const narrow = useNarrow();
+  // Moving to another page, or to a size without a drawer, closes the menu sheet.
+  useEffect(() => {
+    setMenu(false);
+    setPeek(false);
+  }, [path, layout]);
   const main = useRef<HTMLElement>(null);
   const screen = screens.find((one) => one.path === first);
   useEffect(() => {
@@ -674,15 +861,17 @@ function Frame({ path }: { path: string }) {
     </div>
   );
   if (first === "sign-in") return wrap(<SignIn />);
-  if (first === "app") return wrap(<MobileApp framed={!narrow} />);
-  if (narrow && role !== "owner") return wrap(<MobileApp />);
+  // The phone app is a separate preview. On a small screen the admin below reflows instead.
+  if (first === "app") return wrap(<MobileApp framed={layout !== "phone"} />);
   if (role === "owner")
     return wrap(
       <OwnerPortal
         tab={first}
-        topBar={(title: string) => <TopBar owner crumbs={[{ label: title }]} onSearch={() => {}} />}
+        topBar={(title: string) => (
+          <TopBar owner layout={layout === "phone" ? "phone" : "wide"} crumbs={[{ label: title }]} onSearch={() => {}} />
+        )}
       />,
-      "hq-shell",
+      `hq-shell is-owner is-${layout}`,
     );
   const allowed = screen && canOpen(role, first);
   const detail = rest[0] && rest[0] !== "new" ? (booking(rest[0])?.ref ?? rest[0]) : rest[0] === "new" ? "New" : "";
@@ -698,9 +887,45 @@ function Frame({ path }: { path: string }) {
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      <Sidebar current={first} small={small} setSmall={setSmall} onHelp={() => setHelp(true)} />
+      {layout === "wide" && (
+        <Sidebar current={first} small={small} setSmall={setSmall} onHelp={() => setHelp(true)} />
+      )}
+      {layout === "rail" && (
+        // The slot keeps the rail's width, so a peeking menu covers the page instead of pushing it.
+        <div className="hq-rail-slot">
+          <Sidebar
+            mode="rail"
+            current={first}
+            small={!peek}
+            setSmall={() => {}}
+            onPeek={setPeek}
+            onHelp={() => setHelp(true)}
+          />
+        </div>
+      )}
+      {menu && isTouch(layout) && (
+        <NavDrawer phone={layout === "phone"} onClose={() => setMenu(false)}>
+          <Sidebar
+            mode="drawer"
+            current={first}
+            small={false}
+            setSmall={() => {}}
+            onClose={() => setMenu(false)}
+            onHelp={() => {
+              setMenu(false);
+              setHelp(true);
+            }}
+          />
+        </NavDrawer>
+      )}
       <div className="hq-page">
-        <TopBar crumbs={crumbs} onSearch={() => setSearching(true)} />
+        <TopBar
+          crumbs={crumbs}
+          layout={layout}
+          onMenu={() => setMenu(true)}
+          onSearch={() => setSearching(true)}
+        />
+        {layout === "phone" && <p className="sample-banner">Sample data</p>}
         <div className="hq-body">
           <main id="main" tabIndex={-1} ref={main} className={screen?.bare ? "is-bare" : ""}>
             {pageHead && (
@@ -726,12 +951,13 @@ function Frame({ path }: { path: string }) {
           </main>
           <div id="hq-inspector" />
         </div>
+        {layout === "phone" && <TabBar current={first} moreOpen={menu} onMore={() => setMenu(!menu)} />}
       </div>
       {open && <BookingDrawer key={open.ref} />}
       {searching && <Palette onClose={() => setSearching(false)} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
     </>,
-    "hq-shell",
+    `hq-shell is-${layout}`,
   );
 }
 const greeting = (name: string) => {

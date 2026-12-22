@@ -1,0 +1,1293 @@
+/*
+ * Nest HQ at every size. Loaded after hq.css and hq2026.css.
+ *
+ *   XL  ≥ 1680  sidebar 232, content max 1600, inspector docked 560
+ *   L   1280–1679  sidebar 232, inspector docked
+ *   M   1024–1279  icon rail 64 that widens over the page, inspector overlays
+ *   T-L 900–1023   icon rail, inspector overlays, touch sizes
+ *   T-P 600–899    menu button + drawer, inspector is a sheet from the right
+ *   S   < 600      bottom tab bar + "More", inspector is a full page, tables become cards
+ *
+ * Frame.tsx puts is-wide / is-rail / is-drawer / is-phone on .hq-shell from the same widths.
+ */
+
+/* ───────────────────────── 1. Tokens per size ───────────────────────── */
+.hq-shell {
+  /* Without this, absolutely placed screen-reader text escapes the clipped shell and widens the page. */
+  position: relative;
+  --page-x: 32px;
+  --page-top: 24px;
+  --card-pad: 24px;
+  --card-gap: 16px;
+  --tabbar-h: 0px;
+  height: 100dvh;
+}
+@media (min-width: 1680px) {
+  .hq-shell {
+    --page-x: 40px;
+  }
+  .hq .hq-page > .hq-body > main:not(.is-bare) > * {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 1279px) {
+  .hq-shell {
+    --page-x: 24px;
+    --card-pad: 20px;
+  }
+}
+@media (max-width: 899px) {
+  .hq-shell {
+    --page-x: 20px;
+    --page-top: 16px;
+    --card-gap: 12px;
+  }
+}
+@media (max-width: 599px) {
+  .hq-shell {
+    --page-x: 16px;
+    --page-top: 12px;
+    --card-pad: 16px;
+    --tabbar-h: calc(64px + env(safe-area-inset-bottom));
+  }
+}
+.hq .hq-page > .hq-body > main {
+  padding: var(--page-top) var(--page-x) 64px;
+}
+.hq .hq-page > .hq-body > main.is-bare {
+  padding: 0;
+}
+/* The sticky header of a full page bleeds to the edges of whatever padding the size uses. */
+.hq .detail-head {
+  top: calc(var(--page-top) * -1);
+  margin: calc(var(--page-top) * -1) calc(var(--page-x) * -1) 0;
+  padding-inline: var(--page-x);
+}
+/* On a phone: picture and name on one line, status under it, then the actions in a row. */
+@media (max-width: 599px) {
+  .hq .detail-head {
+    position: relative;
+    top: auto;
+    gap: 10px 12px;
+    padding-block: 16px;
+  }
+  .hq .detail-head > :first-child:is(img, .hq-avatar, .thumb) {
+    width: 56px;
+    height: 56px;
+  }
+  .hq .detail-head > :nth-child(2) {
+    flex: 1 1 calc(100% - 72px);
+  }
+  .hq .detail-head h1 {
+    font-size: 22px;
+    line-height: 30px;
+  }
+  .hq .detail-head > :is(.status-pill, .chip) {
+    order: 3;
+  }
+  .hq .detail-head > :is(.detail-actions, .page-actions, div:last-child:not(:nth-child(2))) {
+    order: 4;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--page-x) * -1);
+    padding-inline: var(--page-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hq .detail-head :is(.detail-actions, .page-actions) > * {
+    flex: none;
+  }
+  /* Column settings mean nothing once rows are cards. */
+  .hq .column-menu {
+    display: none;
+  }
+}
+
+/* ───────────────────────── 2. Navigation ───────────────────────── */
+
+/* Rail (900–1279): the slot keeps 64 px, the menu widens over the page while it peeks. */
+.hq-rail-slot {
+  position: relative;
+  z-index: 40;
+  flex: none;
+  width: 64px;
+}
+.hq-rail-slot > .hq-sidebar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  height: 100%;
+}
+.hq .hq-sidebar.is-peek {
+  width: 232px;
+  box-shadow: 24px 0 48px -16px rgb(0 0 0 / 0.55);
+}
+.hq .hq-sidebar.is-rail.is-small .hq-brand {
+  justify-content: center;
+  padding: 0;
+}
+/* Badges on the rail are dots; the number is still read out. */
+.hq .hq-sidebar.is-rail.is-small li .count {
+  inset-block-start: 4px;
+  inset-inline-end: 6px;
+  width: 8px;
+  min-width: 0;
+  height: 8px;
+  padding: 0;
+  overflow: hidden;
+  color: transparent;
+  background: var(--gold);
+}
+.hq .hq-sidebar.is-rail.is-small li .count.is-urgent {
+  background: var(--bad);
+}
+
+/* Drawer (tablet portrait) and the "More" sheet (phone). */
+.hq .nav-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline: 0 auto;
+  width: 280px;
+  max-width: calc(100vw - 48px);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg-sidebar);
+  color: var(--t2);
+  animation: drawer-in var(--t-panel) var(--ease-out);
+}
+.hq .nav-drawer::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+}
+.hq .nav-drawer.is-phone {
+  width: 100vw;
+  max-width: none;
+}
+.hq .nav-drawer > .hq-sidebar {
+  width: 100%;
+  height: 100%;
+  padding-block-end: max(12px, env(safe-area-inset-bottom));
+}
+.hq .nav-drawer .hq-brand .icon-btn {
+  margin-inline-start: auto;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+/* Phone tab bar */
+.hq-tabbar {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  padding-block-end: env(safe-area-inset-bottom);
+  border-block-start: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-sidebar) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.hq-tabbar ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  height: 64px;
+}
+.hq-tabbar :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  color: var(--t3);
+  font: 600 11px/14px var(--font-body);
+}
+.hq-tabbar [aria-current] {
+  color: var(--t1);
+}
+.hq-tabbar [aria-current] .icon {
+  color: var(--gold);
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.hq .tab-icon .count {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-start: 14px;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  border: 2px solid var(--bg-sidebar);
+  background: var(--gold);
+  color: var(--bg-sidebar);
+  font-size: 10px;
+  line-height: 14px;
+  box-sizing: content-box;
+}
+.hq .tab-icon .count.is-urgent {
+  background: var(--bad);
+  color: #fff;
+}
+
+/* Owner portal: the same idea with its own five places. */
+@media (max-width: 1279px) and (min-width: 600px) {
+  .hq-shell.is-owner > .hq-sidebar {
+    width: 64px;
+  }
+  .hq-shell.is-owner > .hq-sidebar :is(.hq-brand > span, li a > span) {
+    display: none;
+  }
+  .hq-shell.is-owner > .hq-sidebar li a {
+    justify-content: center;
+    padding: 0;
+  }
+}
+@media (max-width: 599px) {
+  .hq-shell.is-owner {
+    flex-direction: column-reverse;
+  }
+  .hq-shell.is-owner > .hq-sidebar {
+    flex: none;
+    width: 100%;
+    padding: 0 0 env(safe-area-inset-bottom);
+    overflow: visible;
+    border-block-start: 1px solid var(--line);
+  }
+  .hq-shell.is-owner > .hq-sidebar .hq-brand {
+    display: none;
+  }
+  .hq-shell.is-owner > .hq-sidebar .hq-nav {
+    margin: 0;
+  }
+  .hq-shell.is-owner > .hq-sidebar ul {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    height: 64px;
+  }
+  .hq-shell.is-owner > .hq-sidebar li a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    padding: 0 2px;
+    font-size: 11px;
+    line-height: 14px;
+    text-align: center;
+    white-space: normal;
+  }
+  .hq-shell.is-owner > .hq-sidebar [aria-current]::before {
+    display: none;
+  }
+  .hq-shell.is-owner > .hq-page {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/* ───────────────────────── 3. Top bar ───────────────────────── */
+@media (max-width: 1279px) {
+  .hq .hq-top {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) auto;
+    padding-inline: var(--page-x) 16px;
+  }
+  /* Only the last two levels of the trail fit. */
+  .hq .crumbs li:not(:nth-last-child(-n + 2)) {
+    display: none;
+  }
+  .hq .sample-flag {
+    display: inline-block;
+  }
+}
+.hq .hq-top:is(.is-drawer, .is-phone) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px 8px;
+}
+.hq-top-start {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hq .top-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t1);
+  font: 600 17px/24px var(--font-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hq .top-mark {
+  flex: none;
+  margin-inline: 10px 2px;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+}
+.hq .top-back {
+  display: grid;
+  place-items: center;
+}
+.hq .hq-top.is-phone {
+  min-height: calc(56px + env(safe-area-inset-top));
+  padding-block-start: env(safe-area-inset-top);
+}
+.hq .hq-top.is-phone .hq-top-end {
+  gap: 0;
+}
+/* Menus opened from the top bar are sheets that must cover the tab bar too. */
+.hq .hq-top.is-phone {
+  z-index: 25;
+}
+/* Keyboard hints mean nothing on a touch screen. */
+@media (max-width: 899px) {
+  .hq :is(.search-box, .hq-search) kbd,
+  .hq .menu-panel [role="menuitem"] > span:last-child:not(:first-child):is(:empty, [aria-hidden]) {
+    display: none;
+  }
+}
+/* On a phone the bell's panel becomes a sheet under the top bar. */
+@media (max-width: 599px) {
+  .hq .hq-top .bell {
+    position: static;
+  }
+  .hq .bell-panel {
+    position: fixed;
+    inset: 60px 8px auto;
+    width: auto;
+    max-height: calc(100dvh - 60px - var(--tabbar-h) - 16px);
+  }
+}
+
+/* ───────────────────────── 4. Page head ───────────────────────── */
+@media (max-width: 1279px) {
+  .hq .page-head h1 {
+    font-size: 22px;
+    line-height: 30px;
+  }
+}
+@media (max-width: 899px) {
+  .hq .page-head {
+    min-height: 0;
+  }
+}
+@media (max-width: 599px) {
+  .hq .page-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    margin-block-end: 12px;
+  }
+  .hq .page-head h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+  .hq .page-head p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  /* Actions sit in one row that scrolls sideways instead of wrapping into a stack. */
+  .hq .page-actions {
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--page-x) * -1);
+    padding-inline: var(--page-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hq .page-actions > * {
+    flex: none;
+  }
+  .hq .page-actions .btn-primary,
+  .hq .page-actions .btn:only-child {
+    order: -1;
+  }
+}
+
+/* ───────────────────────── 5. Inspector ───────────────────────── */
+/* M and T-L: the panel overlays the list, which stays visible on the left. */
+@media (max-width: 1279px) {
+  #hq-inspector {
+    position: fixed;
+    z-index: 30;
+    inset-block: 56px 0;
+    inset-inline-end: 0;
+  }
+  .hq-body:has(> #hq-inspector:not(:empty))::before {
+    content: "";
+    position: fixed;
+    z-index: 29;
+    inset: 56px 0 0;
+    background: rgb(0 0 0 / 0.12);
+    pointer-events: none;
+  }
+  .inspector,
+  .inspector.is-wide {
+    width: min(480px, 100vw);
+  }
+}
+/* T-P: a full-height sheet that leaves a 48 px strip of the list. */
+@media (max-width: 899px) {
+  #hq-inspector {
+    z-index: 45;
+    inset-block: 0;
+  }
+  .hq-body:has(> #hq-inspector:not(:empty))::before {
+    z-index: 44;
+    inset: 0;
+    background: var(--overlay);
+  }
+  .inspector,
+  .inspector.is-wide {
+    width: min(440px, calc(100vw - 48px));
+  }
+}
+/* S: the inspector is the whole screen, with its close button as the way back. */
+@media (max-width: 599px) {
+  #hq-inspector {
+    z-index: 60;
+    inset: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .inspector,
+  .inspector.is-wide {
+    width: 100vw;
+  }
+  .inspector-head {
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 4px 0 16px;
+  }
+  .inspector-head .status-pill,
+  .inspector-head > .chip {
+    display: none;
+  }
+  .inspector .drawer-body {
+    padding: 16px 16px 24px;
+  }
+  .inspector-foot {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .inspector-foot > * {
+    flex: 1 1 auto;
+  }
+  .inspector-foot > :first-child:not(:only-child) {
+    margin-inline-end: 0;
+  }
+  /* Moving up and down a list is a keyboard idea; on a phone you go back instead. */
+  .inspector-tools .icon-btn:is([aria-label^="Previous"], [aria-label^="Next"]) {
+    display: none;
+  }
+}
+
+/* ───────────────────────── 6. Touch sizes (tablet and phone) ───────────────────────── */
+@media (max-width: 899px), (pointer: coarse) {
+  .hq .btn {
+    min-height: 44px;
+  }
+  .hq .icon-btn,
+  .hq .inspector-tools .icon-btn,
+  .hq .hq-brand .icon-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  .hq :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select),
+  .hq .search-box input,
+  .hq .toolbar select {
+    min-height: 44px;
+  }
+  .hq .hq-tabs button {
+    min-height: 38px;
+  }
+  .hq .hq-sidebar li :is(a, button),
+  .hq .hq-nav-group {
+    min-height: 44px;
+  }
+  .hq .menu-panel [role="menuitem"] {
+    min-height: 44px;
+  }
+  .hq .hq-table td.open-cell .icon-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+  .hq input:is([type="checkbox"], [type="radio"]) {
+    min-width: 20px;
+    min-height: 20px;
+  }
+}
+@media (max-width: 599px) {
+  .hq .btn-primary,
+  .hq .dialog-actions .btn,
+  .hq .inspector-foot .btn {
+    min-height: 48px;
+  }
+  .hq :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+    font-size: 16px; /* stops iOS zooming into the field */
+  }
+  .hq :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select) {
+    min-height: 48px;
+  }
+}
+
+/* ───────────────────────── 7. Shared components ───────────────────────── */
+
+/* Segmented controls scroll sideways when they don't fit, with a fade on the edge. */
+@media (max-width: 899px) {
+  .hq .hq-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 24px);
+    mask-image: linear-gradient(to left, transparent 0, #000 24px);
+  }
+  .hq .hq-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .hq .hq-tabs button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* Toolbars and filter bars */
+@media (max-width: 899px) {
+  .hq .toolbar {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 599px) {
+  .hq .toolbar > .search-box,
+  .hq .filter-bar .search-box,
+  .hq .view-search {
+    flex: 1 1 100%;
+  }
+  .hq .search-box input,
+  .hq .view-search.search-box input {
+    width: 100%;
+  }
+  .hq .toolbar {
+    gap: 8px;
+  }
+  .hq .toolbar > :not(.search-box, .view-search, .hq-tabs) {
+    flex: 0 1 auto;
+  }
+}
+
+/* Cards and grids */
+.hq .card {
+  --pad: var(--card-pad);
+}
+@media (max-width: 1023px) {
+  .hq .hq-grid > [class*="span-"] {
+    grid-column: span 12;
+  }
+}
+@media (max-width: 899px) {
+  .hq .hq-grid,
+  .hq .hq-stack {
+    gap: var(--card-gap);
+  }
+}
+@media (max-width: 599px) {
+  .hq .card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+  .hq .card-head,
+  .hq .card > header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+/* KPI cards: four, then 2 × 2, then a carousel that snaps. */
+@media (max-width: 1023px) {
+  .hq .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .hq .kpi-row {
+    display: grid;
+    grid-auto-columns: 72%;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    gap: 10px;
+    margin-inline: calc(var(--page-x) * -1);
+    padding: 2px var(--page-x) 6px;
+    overflow-x: auto;
+    scroll-padding-inline: var(--page-x);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .hq .kpi-row > * {
+    scroll-snap-align: start;
+  }
+  .hq .kpi {
+    padding: 14px 16px;
+  }
+  .hq .kpi-value {
+    font-size: 22px;
+    line-height: 28px;
+  }
+  .hq .stat-strip,
+  .hq .guest-stats {
+    display: grid;
+    grid-auto-columns: 60%;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    margin-inline: calc(var(--page-x) * -1);
+    padding-inline: var(--page-x);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .hq .stat-strip > *,
+  .hq .guest-stats > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* Four KPI cards side by side get narrow below 1440: drop the "vs last month" words (still read out). */
+@media (max-width: 1439px) and (min-width: 1024px) {
+  .hq .kpi-row .kpi-change {
+    position: relative;
+  }
+  .hq .kpi-row .kpi-change small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hq .kpi-row .kpi-value {
+    font-size: 26px;
+    line-height: 34px;
+  }
+  .hq .kpi-row .sparkline {
+    max-width: 80px;
+  }
+}
+@media (max-width: 1023px) {
+  .hq .kpi-value {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
+/* Today's hour timeline scrolls inside its card when the card is narrow, with the unit column fixed. */
+.day-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+@media (max-width: 599px) {
+  .hq .day-timeline {
+    --label: 72px;
+    min-width: 560px;
+  }
+  .hq .day-row > [role="rowheader"],
+  .hq .day-hours > [role="columnheader"] {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 3;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    background: var(--s1);
+  }
+}
+
+/* Guest rows on the dashboard: the meta and the action move under the name on a phone. */
+@media (max-width: 599px) {
+  .hq .rich-list li {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .hq .rich-list .row-open {
+    flex: 1 1 60%;
+  }
+  .hq .rich-list .cell-two.is-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .hq .rich-list .btn {
+    min-height: 44px;
+  }
+}
+
+/* Charts */
+@media (max-width: 1023px) {
+  .hq .chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .hq .donut {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .hq .donut ul {
+    width: 100%;
+  }
+  .hq .feed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tables: the table scrolls inside its own box on tablets; on a phone each row is a card. */
+.hq .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 599px) {
+  .hq .table-card {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .hq .table-bar {
+    padding-inline: 0;
+  }
+  .hq .table-bar > div {
+    flex-wrap: wrap;
+  }
+  .hq .table-wrap {
+    overflow: visible;
+    border: 0;
+  }
+  .hq .hq-table,
+  .hq .hq-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .hq .hq-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hq .hq-table tbody tr:not(.group-row) {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-block-end: 8px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--s1);
+  }
+  .hq .hq-table tbody tr.is-selected {
+    border-color: var(--gold);
+  }
+  .hq .hq-table tbody tr.group-row {
+    display: block;
+    position: sticky;
+    inset-block-start: calc(var(--page-top) * -1);
+    z-index: 2;
+    background: var(--bg-app);
+  }
+  .hq .hq-table tr.group-row th {
+    display: block;
+    padding: 14px 2px 8px;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .hq .hq-table td {
+    display: block;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+    white-space: normal;
+  }
+  .hq .hq-table td :is(strong, span) {
+    white-space: normal;
+  }
+  .hq .hq-table td:not(.is-lead, .pick, .open-cell)::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 2px;
+    color: var(--t3);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+  .hq .hq-table td.is-lead {
+    position: static;
+    grid-column: 1 / -1;
+    padding-inline-end: 40px;
+    font-size: 15px;
+  }
+  .hq .hq-table td.open-cell {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 6px;
+  }
+  .hq .hq-table tr:has(td.pick) {
+    padding-inline-start: 48px;
+  }
+  .hq .hq-table td.pick {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-start: 4px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 32px;
+  }
+  .hq .pager {
+    justify-content: center;
+  }
+}
+
+/* Bulk bar sits above the tab bar on a phone. */
+@media (max-width: 599px) {
+  .hq .bulk-bar {
+    inset-block-end: calc(var(--tabbar-h) + 8px);
+    inset-inline: 8px;
+    flex-wrap: wrap;
+    transform: none;
+    animation: none;
+  }
+}
+
+/* Dialogs become bottom sheets; the search palette becomes a full screen. */
+@media (max-width: 599px) {
+  .hq .dialog {
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+    animation: sheet-up var(--t-panel) var(--ease-out) both;
+  }
+  .hq .dialog-inner {
+    padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .hq .dialog-inner::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 8px;
+    border-radius: 2px;
+    background: var(--line-pop);
+  }
+  .hq .dialog-actions {
+    position: sticky;
+    inset-block-end: calc(-20px - env(safe-area-inset-bottom));
+    flex-direction: column-reverse;
+    gap: 8px;
+    margin-inline: -16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--s1);
+  }
+  .hq .dialog-actions .btn {
+    width: 100%;
+  }
+  .hq .palette {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .hq .palette .dialog-inner::before,
+  .hq .palette-keys {
+    display: none;
+  }
+  .hq .shortcuts {
+    display: none;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+
+/* Menus become an action sheet along the bottom. */
+@media (max-width: 599px) {
+  .hq .menu-panel,
+  .hq .status-menu .menu-panel,
+  .hq .hq-top .menu-panel,
+  .hq .create-menu .menu-panel,
+  .hq .user-menu.is-card .menu-panel {
+    position: fixed;
+    z-index: 80;
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 70dvh;
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 18px;
+    box-shadow:
+      0 0 0 100vmax rgb(0 0 0 / 0.45),
+      var(--shadow-l3);
+    animation: sheet-up var(--t-panel) var(--ease-out) both;
+  }
+  .hq .menu-panel [role="menuitem"] {
+    min-height: 52px;
+    font-size: 15px;
+  }
+}
+
+/* Toast: full width above the tab bar on a phone. */
+@media (max-width: 599px) {
+  .hq .toast-region {
+    inset: auto 16px calc(var(--tabbar-h) + 12px);
+    width: auto;
+    margin: 0;
+  }
+  .hq .toast {
+    justify-content: space-between;
+  }
+}
+
+/* Date range picker */
+@media (max-width: 599px) {
+  .hq .date-range-popover {
+    position: fixed;
+    z-index: 80;
+    inset: auto 0 0;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding-block-end: calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45);
+  }
+}
+
+/* Readiness tooltip is a hover idea; keep it inside the screen. */
+@media (max-width: 599px) {
+  .hq .readiness-tip {
+    min-width: 0;
+    width: min(260px, calc(100vw - 32px));
+  }
+}
+
+/* Long text truncates, amounts never do. */
+.hq .tabular,
+.hq .end {
+  white-space: nowrap;
+}
+
+/* ───────────────────────── 8. Screens ───────────────────────── */
+
+/* Kanban boards (leads, registrations, maintenance, deposit holds) scroll with snap. */
+.hq :is(.board, .maint-board, .hold-board) {
+  max-width: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+  overscroll-behavior-x: contain;
+}
+.hq :is(.board, .maint-board, .hold-board) > * {
+  scroll-snap-align: start;
+}
+@media (max-width: 1023px) {
+  .hq .maint-board {
+    grid-template-columns: repeat(4, 260px);
+  }
+  .hq .hold-board {
+    grid-template-columns: repeat(3, 260px);
+  }
+}
+@media (max-width: 599px) {
+  .hq :is(.board, .maint-board, .hold-board) {
+    grid-template-columns: none;
+    grid-auto-columns: 86%;
+    grid-auto-flow: column;
+    margin-inline: calc(var(--page-x) * -1);
+    padding-inline: var(--page-x);
+    scroll-padding-inline: var(--page-x);
+    scroll-snap-type: x mandatory;
+  }
+}
+
+/* Inbox: three panes, two, then one at a time. */
+.inbox-back,
+.inbox-context {
+  display: none;
+}
+@media (max-width: 1279px) {
+  .hq .inbox {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .hq .inbox-side {
+    display: none;
+  }
+  .hq .inbox.is-context .inbox-side {
+    position: fixed;
+    z-index: 30;
+    inset-block: 56px 0;
+    inset-inline-end: 0;
+    display: block;
+    width: min(360px, 100vw);
+    overflow: auto;
+    border-inline-start: 1px solid var(--line-pop);
+    background: var(--s1);
+    box-shadow: -24px 0 48px -24px rgb(0 0 0 / 0.5);
+  }
+  .hq .inbox-context {
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+}
+@media (max-width: 1023px) {
+  .hq .inbox {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+@media (max-width: 899px) {
+  .hq .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hq .inbox[data-pane="list"] .inbox-thread,
+  .hq .inbox[data-pane="thread"] .inbox-list {
+    display: none;
+  }
+  .hq .inbox[data-pane="thread"] .inbox-thread {
+    display: flex;
+  }
+  .hq .inbox-back {
+    display: grid;
+    place-items: center;
+    margin-inline-start: -8px;
+  }
+  .hq .inbox.is-context .inbox-side {
+    inset-block: 0;
+    z-index: 45;
+    width: min(360px, calc(100vw - 48px));
+  }
+  .hq .inbox-thread > header {
+    flex-wrap: wrap;
+  }
+  .hq .inbox-thread > header > span:not(.chip) {
+    flex-basis: 100%;
+    order: 9;
+  }
+}
+@media (max-width: 599px) {
+  .hq .inbox.is-context .inbox-side {
+    inset: 0;
+    width: 100vw;
+    z-index: 60;
+    padding-block-start: env(safe-area-inset-top);
+  }
+  .hq .composer > div {
+    flex-wrap: wrap;
+  }
+}
+
+/* Settings: sub-menu becomes a row of tabs, then the content runs full width. */
+@media (max-width: 899px) {
+  .hq .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hq .settings-layout > nav,
+  .hq .settings-layout > :first-child:is(ul, nav, aside) {
+    position: static;
+    display: flex;
+    gap: 4px;
+    margin-inline: calc(var(--page-x) * -1);
+    padding-inline: var(--page-x);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hq .settings-layout > :first-child :is(ul, ol) {
+    display: flex;
+    gap: 4px;
+  }
+  .hq .settings-layout > :first-child :is(a, button) {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* Funnel, lists with fixed columns */
+@media (max-width: 899px) {
+  .hq .funnel li {
+    grid-template-columns: 140px minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 599px) {
+  .hq .funnel li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hq .funnel li > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .hq .day-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hq .facts > div {
+    grid-template-columns: minmax(96px, 0.7fr) minmax(0, 1fr);
+  }
+  .hq .stay-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hq .channel-cards,
+  .hq .channel-cards-2026,
+  .hq .unit-scores {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hq .unit-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hq .photo-edit li {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .hq .photo-edit img {
+    width: 88px;
+  }
+  .hq .detail-head {
+    flex-wrap: wrap;
+  }
+  .hq .confirm-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hq .shortcut-list > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .hq .channel-cards,
+  .hq .channel-cards-2026 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Housekeeping turnovers: one wide row, then a card with the time bar on its own line. */
+@media (max-width: 1279px) {
+  .hq .turnovers-2026 > li.card {
+    grid-template-columns: minmax(160px, 1fr) auto 120px auto 44px;
+  }
+  .hq .turnovers-2026 > li.card > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 899px) {
+  .hq .turnovers-2026 > li.card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hq .turnovers-2026 > li.card > * {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .hq .turnovers-2026 > li.card > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .hq .turnovers .card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* Calendar timeline: the unit column narrows; the days scroll inside the card. */
+@media (max-width: 1279px) {
+  .hq .timeline-row > :first-child {
+    width: 180px;
+  }
+}
+@media (max-width: 899px) {
+  .hq .timeline-row > :first-child {
+    width: 128px;
+  }
+}
+@media (max-width: 599px) {
+  .hq .timeline-row > :first-child {
+    width: 88px;
+  }
+  .hq .timeline-group {
+    white-space: nowrap;
+  }
+  .hq .timeline-row > :first-child .thumb,
+  .hq .timeline-row > :first-child small {
+    display: none;
+  }
+}
+
+/* Rates calendar */
+@media (max-width: 599px) {
+  .hq .rate-grid {
+    gap: 2px;
+  }
+  .hq .rate-grid > * {
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 11px;
+  }
+}
+
+/* Sign in: a card on larger screens, a plain full-screen form on a phone. */
+@media (max-width: 599px) {
+  .hq .sign-in-card,
+  .hq .signin-card,
+  .hq .sign-in > div {
+    width: 100%;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .hq .code-input > div {
+    gap: 6px;
+  }
+}
+
+/* A thin "Sample data" banner replaces the chip on phones. */
+.sample-banner {
+  display: none;
+}
+@media (max-width: 599px) {
+  .hq .sample-banner {
+    display: block;
+    padding: 4px 16px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    font: 600 11px/16px var(--font-body);
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hq .nav-drawer,
+  .hq .dialog,
+  .hq .menu-panel {
+    animation: none;
+  }
+  .hq .hq-sidebar {
+    transition: none;
+  }
+}

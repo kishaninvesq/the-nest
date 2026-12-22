@@ -2981,44 +2981,6 @@ h1 + .app-list {
     grid-template-columns: 1fr 1fr;
   }
 }
-/* The owner portal is the one part of the full layout that also has to work on a phone. */
-@media (max-width: 760px) {
-  .hq-shell {
-    flex-direction: column;
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-  .hq-shell > .hq-sidebar {
-    width: 100%;
-  }
-  .hq-shell > .hq-sidebar .hq-brand {
-    min-height: 56px;
-  }
-  .hq-shell > .hq-sidebar ul {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .hq-top {
-    padding-inline: 20px 8px;
-  }
-  .hq-top p {
-    display: none;
-  }
-  .kpi-row {
-    gap: 12px;
-  }
-  .kpi {
-    padding: 14px;
-  }
-  .kpi-value {
-    font-size: 21px;
-  }
-  .statement {
-    padding: 16px;
-  }
-}
 @media print {
   .hq-sidebar,
   .hq-top,

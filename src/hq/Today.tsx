@@ -162,6 +162,8 @@ function DayTimeline() {
   const hours = [8, 10, 12, 14, 16, 18, 20, 22, 24];
   return (
     <>
+      {/* On narrow screens the hours scroll sideways inside the card. */}
+      <div className="day-scroll">
       <div className="day-timeline" role="table" aria-label="Today, hour by hour">
         <div className="day-hours" role="row">
           <span role="columnheader">
@@ -223,6 +225,7 @@ function DayTimeline() {
             <b>Now</b>
           </span>
         )}
+      </div>
       </div>
       <p className="day-summary">
         <Icon name="broom" size={16} />
