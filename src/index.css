@@ -2,35 +2,65 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #ffffff;
-  --bg-surface: #faf8f5;
-  --bg-subtle: #f4f0ea;
-  --bg-inverse: #1c1917;
-  --bg-inverse-raised: #292524;
-  --bg-brand: #b8965a;
-  --bg-brand-soft: #f4ecdd;
-  --text-primary: var(--bg-inverse);
-  --text-secondary: #57534e;
-  --text-tertiary: #78716c;
-  --text-brand: #8a6a35;
-  --text-on-brand: var(--bg-inverse);
-  --text-inverse: var(--bg-canvas);
-  --text-inverse-secondary: #d6d3d1;
-  --text-inverse-brand: #cdb083;
-  --border-default: #e7e5e4;
-  --border-focus: var(--text-brand);
-  --fine-gold: color-mix(in srgb, var(--text-inverse-brand) 72%, var(--bg-canvas));
-  --gold-border: color-mix(in srgb, var(--bg-brand) 37%, var(--bg-canvas));
-  --dark-border: color-mix(in srgb, var(--text-inverse-secondary) 22%, var(--bg-inverse));
-  --gold-200: color-mix(in srgb, var(--text-inverse-brand) 48%, var(--bg-canvas));
-  --gold-300: var(--fine-gold);
-  --gold-400: var(--text-inverse-brand);
-  --gold-500: var(--bg-brand);
+  --white: #ffffff;
+  --black: #000000;
+  --whatsapp: #25d366;
+  --gold-50: #fbf8f2;
+  --gold-100: #f4ecdd;
+  --gold-200: #e8d9bc;
+  --gold-300: #dac39a;
+  --gold-400: #cdb083;
+  --gold-500: #b8965a;
+  --gold-600: #9a7a44;
+  --gold-700: #8a6a35;
+  --gold-800: #7a5c2c;
+  --gold-900: #4f3b1c;
+  --sand-50: #fdfcfa;
+  --sand-100: #faf8f5;
+  --sand-200: #f4f0ea;
+  --sand-300: #eae3d8;
+  --sand-400: #ddd3c3;
+  --stone-50: #fafaf9;
+  --stone-100: #f5f5f4;
+  --stone-200: #e7e5e4;
+  --stone-300: #d6d3d1;
   --stone-400: #a8a29e;
   --stone-500: #78716c;
   --stone-600: #57534e;
   --stone-700: #44403c;
-  --overlay: rgb(28 25 23 / 0.62);
+  --stone-800: #292524;
+  --stone-900: #1c1917;
+  --stone-950: #0f0d0c;
+  --bg-canvas: var(--white);
+  --bg-surface: var(--sand-100);
+  --bg-surface-raised: var(--white);
+  --bg-subtle: var(--sand-200);
+  --bg-inverse: var(--stone-900);
+  --bg-inverse-raised: var(--stone-800);
+  --bg-brand: var(--gold-500);
+  --bg-brand-hover: var(--gold-600);
+  --bg-brand-pressed: var(--gold-700);
+  --bg-brand-soft: var(--gold-100);
+  --text-primary: var(--stone-900);
+  --text-secondary: var(--stone-600);
+  --text-tertiary: var(--stone-500);
+  --text-disabled: var(--stone-400);
+  --text-brand: var(--gold-700);
+  --text-on-brand: var(--stone-900);
+  --text-inverse: var(--white);
+  --text-inverse-secondary: var(--stone-300);
+  --text-inverse-tertiary: var(--stone-400);
+  --text-inverse-brand: var(--gold-400);
+  --border-default: var(--stone-200);
+  --border-subtle: var(--sand-300);
+  --border-strong: var(--stone-400);
+  --border-brand: var(--gold-500);
+  --border-inverse: var(--stone-700);
+  --border-focus: var(--gold-600);
+  --fine-gold: var(--gold-300);
+  --gold-border: var(--border-brand);
+  --dark-border: color-mix(in srgb, var(--text-inverse-secondary) 22%, var(--bg-inverse));
+  --overlay: rgb(28 25 23 / 0.6);
   --shadow-sm: 0 2px 10px rgb(28 25 23 / 0.06);
   --shadow-md: 0 8px 24px -4px rgb(28 25 23 / 0.12);
   --shadow-lg: 0 20px 48px -12px rgb(28 25 23 / 0.24);
@@ -217,16 +247,19 @@
   color: var(--text-on-brand);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--text-inverse-brand);
+  background: var(--bg-brand-hover);
   box-shadow: var(--shadow-sm);
+}
+.btn-primary:active:not(:disabled) {
+  background: var(--bg-brand-pressed);
 }
 .btn-secondary {
   color: var(--text-primary);
-  border-color: var(--gold-border);
+  border-color: var(--border-brand);
   background: var(--bg-canvas);
 }
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg-brand-soft);
+  background: var(--gold-50);
   border-color: var(--bg-brand);
 }
 .btn-ghost {
@@ -475,12 +508,6 @@
 .menu-panel [role="menuitem"]:hover,
 .menu-panel [role="menuitem"]:focus-visible {
   background: var(--bg-subtle);
-}
-.menu-panel [role="menuitem"] img {
-  width: 32px;
-  height: 32px;
-  object-fit: cover;
-  border-radius: 4px;
 }
 .menu-meta {
   margin-inline-start: auto;
@@ -1366,7 +1393,7 @@ main {
   transform: none;
 }
 .checkin-note .icon {
-  color: #1c9c50;
+  color: #2f7a4b;
 }
 .why-copy {
   grid-column: 3;
@@ -2476,6 +2503,10 @@ main {
     gap: 16px;
   }
   .mobile-menu {
+    /* .pattern makes this relative, which unpins the open dialog from the screen. */
+    position: fixed;
+    z-index: 100;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100dvh;

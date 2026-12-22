@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Dialog, Menu } from "../controls";
 import { Button, Icon, IconButton, type IconName } from "../nest";
 import { Link, navigate, previewState } from "../router";
-import { Bookings, BookingDrawer, NewBooking } from "./Bookings";
+import { BookingDrawer, BookingPage, Bookings, NewBooking } from "./Bookings";
 import { CalendarScreen } from "./CalendarScreen";
 import { Compliance, Guests } from "./Compliance";
 import { fullDay, owners, roles, TODAY, unitById, units, type Role } from "./data";
@@ -20,8 +20,16 @@ import { alertsFor, canOpen, HqProvider, useHq } from "./store";
 import { Today } from "./Today";
 import { Avatar } from "./ui";
 import "./hq.css";
+import "./hq2026.css";
 
-type Screen = { path: string; label: string; icon: IconName; view: (rest: string[]) => ReactNode };
+type Screen = {
+  path: string;
+  label: string;
+  icon: IconName;
+  view: (rest: string[]) => ReactNode;
+  /** Pages that are a full-height workspace draw their own header. */
+  bare?: boolean;
+};
 const groups: [string, Screen[]][] = [
   [
     "Overview",
@@ -32,9 +40,10 @@ const groups: [string, Screen[]][] = [
         path: "bookings",
         label: "Bookings",
         icon: "list",
-        view: ([id]) => (id === "new" ? <NewBooking /> : <Bookings />),
+        view: ([id]) =>
+          id === "new" ? <NewBooking /> : id ? <BookingPage key={id} id={id} /> : <Bookings />,
       },
-      { path: "inbox", label: "Inbox", icon: "inbox", view: () => <Inbox /> },
+      { path: "inbox", label: "Inbox", icon: "inbox", view: () => <Inbox />, bare: true },
     ],
   ],
   [
@@ -114,16 +123,36 @@ function Sidebar({
   current,
   small,
   setSmall,
+  onHelp,
 }: {
   current: string;
   small: boolean;
   setSmall: (small: boolean) => void;
+  onHelp: () => void;
 }) {
   const hq = useHq();
   const { role, threads, bookings } = hq;
+  const groupFor = (path: string) =>
+    groups.find(([name, list]) => name !== "Overview" && list.some((one) => one.path === path))?.[0];
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+    const initial = groupFor(current);
+    return initial ? { [initial]: true } : {};
+  });
+  useEffect(() => {
+    const match = groupFor(current);
+    if (match) setExpanded((prev) => (prev[match] ? prev : { ...prev, [match]: true }));
+  }, [current]);
+  const toggleGroup = (name: string) =>
+    setExpanded((prev) => ({ ...prev, [name]: !prev[name] }));
+  const active = bookings.filter(({ state }) => state === "active");
   const counts: Record<string, number> = {
     inbox: threads.filter(({ unread }) => unread).length,
-    compliance: bookings.filter(({ id, state }) => id === "uploaded" && state === "active").length,
+    compliance: active.filter(({ id }) => id === "uploaded").length,
+    operations: hq.tasks.filter(({ due, status }) => due === 0 && status !== "Ready" && status !== "Done" && status !== "Inspected").length,
+  };
+  /** Red only when something can't wait, such as an ID missing for someone arriving today. */
+  const urgent: Record<string, boolean> = {
+    compliance: active.some(({ id, start }) => id === "missing" && start === 0),
   };
   const item = ({ path, label, icon }: Screen) => (
     <li key={path}>
@@ -132,12 +161,12 @@ function Sidebar({
         aria-current={current === path ? "page" : undefined}
         title={small ? label : undefined}
       >
-        <Icon name={icon} />
+        <Icon name={icon} size={18} />
         <span>{label}</span>
         {counts[path] > 0 && (
-          <span className="count">
+          <span className={`count ${urgent[path] ? "is-urgent" : ""}`}>
             {counts[path]}
-            <span className="sr-only"> waiting</span>
+            <span className="sr-only"> waiting{urgent[path] ? ", urgent" : ""}</span>
           </span>
         )}
       </Link>
@@ -146,7 +175,7 @@ function Sidebar({
   return (
     <nav className={`hq-sidebar ${small ? "is-small" : ""}`} aria-label="Nest HQ">
       <div className="hq-brand">
-        <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" width="28" height="28">
+        <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" width="24" height="24">
           <path d="m20 2 18 18-18 18L2 20 20 2Z" />
           <path d="m9 22 11-11 11 11m-19 4 8-8 8 8m-11 3 3-3 3 3" />
         </svg>
@@ -159,21 +188,145 @@ function Sidebar({
           onClick={() => setSmall(!small)}
         />
       </div>
+      {role !== "owner" && (
+        <Menu
+          className="workspace"
+          triggerClass="workspace-button"
+          label="Workspace: JVC portfolio"
+          options={[
+            { label: "JVC portfolio", meta: "✓ 8 units", onSelect: () => {} },
+            {
+              label: "Add a building…",
+              meta: "Soon",
+              onSelect: () => hq.showToast({ message: "More buildings can be added once the client confirms them." }),
+            },
+          ]}
+        >
+          <span className="workspace-mark" aria-hidden="true">
+            JV
+          </span>
+          <span>JVC portfolio</span>
+          <Icon name="chevron" size={14} />
+        </Menu>
+      )}
       <div className="hq-nav">
         {groups.map(([name, list]) => {
           const allowed = list.filter(({ path }) => canOpen(role, path));
-          return (
-            allowed.length > 0 && (
-              <div key={name}>
-                <p>{name}</p>
+          if (allowed.length === 0) return null;
+          if (name === "Overview") {
+            return (
+              <div key={name} className="hq-nav-pinned">
                 <ul>{allowed.map(item)}</ul>
               </div>
-            )
+            );
+          }
+          const open = small || !!expanded[name];
+          const groupId = `hq-nav-group-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+          return (
+            <div key={name} className={`hq-nav-section ${open ? "" : "is-collapsed"}`}>
+              <button
+                type="button"
+                className="hq-nav-group"
+                aria-expanded={open}
+                aria-controls={groupId}
+                onClick={() => toggleGroup(name)}
+              >
+                <span>{name}</span>
+                <Icon name="chevron" size={14} />
+              </button>
+              <ul id={groupId} hidden={!open}>
+                {allowed.map(item)}
+              </ul>
+            </div>
           );
         })}
       </div>
-      {canOpen(role, "settings") && <ul className="hq-nav-end">{extra.map(item)}</ul>}
+      <div className="hq-nav-end">
+        <ul>
+          <li>
+            <button type="button" onClick={onHelp} title={small ? "Help & shortcuts" : undefined}>
+              <Icon name="info" size={18} />
+              <span>Help & shortcuts</span>
+            </button>
+          </li>
+          {canOpen(role, "settings") && extra.map(item)}
+        </ul>
+        <AccountMenu card />
+      </div>
     </nav>
+  );
+}
+
+/** Role switching, density, theme and sign out. The same menu sits on the sidebar card and the top bar. */
+function AccountMenu({ card = false }: { card?: boolean }) {
+  const { role, setRole, me, density, setDensity, theme, setTheme } = useHq();
+  return (
+    <Menu
+      label={`Account: ${me}, ${roles[role].label}`}
+      className={card ? "user-menu is-card" : "user-menu"}
+      triggerClass={card ? "user-card" : "user-avatar"}
+      options={[
+        ...(Object.keys(roles) as Role[]).map((key) => ({
+          label: `View as ${roles[key].label.toLowerCase()}`,
+          meta: key === role ? "✓" : "",
+          onSelect: () => {
+            setRole(key);
+            navigate("/hq");
+          },
+        })),
+        {
+          label: density === "compact" ? "Comfortable rows" : "Compact rows",
+          onSelect: () => setDensity(density === "compact" ? "comfortable" : "compact"),
+        },
+        {
+          label: theme === "dark" ? "Light theme" : "Dark theme",
+          onSelect: () => setTheme(theme === "dark" ? "light" : "dark"),
+        },
+        { label: "Mobile app preview", onSelect: () => navigate("/hq/app") },
+        { label: "Sign out", onSelect: () => navigate("/hq/sign-in") },
+      ]}
+    >
+      <Avatar name={me} size={32} />
+      {card && (
+        <>
+          <span>
+            <strong>{me}</strong>
+            {roles[role].label}
+          </span>
+          <Icon name="dots" size={16} />
+        </>
+      )}
+    </Menu>
+  );
+}
+
+function Shortcuts({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ["⌘ K", "Search or jump to a booking, guest, unit or page"],
+    ["C", "Create: booking, block, task or owner lead"],
+    ["↑ ↓", "Move between items while the side panel is open"],
+    ["⌘ Enter", "Open the side panel’s item as a full page"],
+    ["Esc", "Close the side panel, a menu or a dialog"],
+  ];
+  return (
+    <Dialog title="Help & shortcuts" className="shortcuts" onClose={onClose}>
+      <dl className="shortcut-list">
+        {rows.map(([keys, what]) => (
+          <div key={keys}>
+            <dt>
+              {keys.split(" ").map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+            </dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="card-note">
+        Every drag on the calendar has a menu alternative, and each status can be changed from its pill
+        with the keyboard.
+      </p>
+    </Dialog>
   );
 }
 
@@ -290,105 +443,99 @@ function Palette({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TopBar({ title, onSearch }: { title: string; onSearch: () => void }) {
+function TopBar({
+  crumbs,
+  onSearch,
+  owner = false,
+}: {
+  crumbs: { label: string; to?: string }[];
+  onSearch: () => void;
+  owner?: boolean;
+}) {
   const hq = useHq();
-  const { role, setRole, me, density, setDensity, theme, setTheme } = hq;
-  const alerts = role === "owner" ? [] : alertsFor(hq);
+  const { role } = hq;
+  const alerts = owner ? [] : alertsFor(hq);
   const [bell, setBell] = useState(false);
   const can = (path: string) => canOpen(role, path);
+  const create = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // C opens the create menu. ⌘N belongs to the browser, so it can't be used here.
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "c" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]"))
+        return;
+      event.preventDefault();
+      create.current?.querySelector("button")?.click();
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, []);
+  const options = [
+    ...(can("bookings") && role !== "finance"
+      ? [
+          { label: "Booking", meta: "B", onSelect: () => navigate("/hq/bookings/new") },
+          { label: "Block dates", onSelect: () => navigate("/hq/bookings/new?type=blocked") },
+        ]
+      : []),
+    ...(can("operations")
+      ? [{ label: "Task", onSelect: () => navigate("/hq/operations?new=1") }]
+      : []),
+    ...(can("leads") ? [{ label: "Owner lead", onSelect: () => navigate("/hq/leads") }] : []),
+    ...(can("website") ? [{ label: "Article", onSelect: () => navigate("/hq/website") }] : []),
+  ];
   return (
     <header className="hq-top">
-      <div>
-        <h1>{title}</h1>
-        <p>
-          {role === "owner" ? "Your homes" : "JVC portfolio"} · {fullDay(TODAY)}
-          <span className="sample-flag">Sample data</span>
-        </p>
-      </div>
-      {role !== "owner" && (
-        <>
-          <button type="button" className="hq-search" onClick={onSearch}>
-            <Icon name="search" size={16} />
-            Search bookings, guests, units…
-            <kbd>⌘K</kbd>
-          </button>
-          <div className="bell">
-            <IconButton
-              icon="bell"
-              label={`Notifications, ${alerts.length} open`}
-              aria-expanded={bell}
-              onClick={() => setBell(!bell)}
-            />
-            {alerts.length > 0 && <span aria-hidden="true">{alerts.length}</span>}
-            {bell && (
-              <div
-                className="bell-panel"
-                onKeyDown={(event) => event.key === "Escape" && setBell(false)}
-              >
-                <AlertList onAct={() => setBell(false)} />
+      <ol className="crumbs" aria-label="You are here">
+        {crumbs.map(({ label, to }, index) => (
+          <li key={label}>
+            {to && index < crumbs.length - 1 ? (
+              <Link to={to}>{label}</Link>
+            ) : (
+              <span aria-current={index === crumbs.length - 1 ? "page" : undefined}>{label}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {!owner && (
+        <button type="button" className="hq-search" onClick={onSearch}>
+          <Icon name="search" size={16} />
+          Search or jump to…
+          <kbd>⌘K</kbd>
+        </button>
+      )}
+      <div className="hq-top-end">
+        <span className="sample-flag">Sample data</span>
+        {!owner && (
+          <>
+            <div className="bell">
+              <IconButton
+                icon="bell"
+                label={`Notifications, ${alerts.length} open`}
+                aria-expanded={bell}
+                onClick={() => setBell(!bell)}
+              />
+              {alerts.length > 0 && <span aria-hidden="true" />}
+              {bell && (
+                <div
+                  className="bell-panel"
+                  onKeyDown={(event) => event.key === "Escape" && setBell(false)}
+                >
+                  <AlertList onAct={() => setBell(false)} />
+                </div>
+              )}
+            </div>
+            {options.length > 0 && (
+              <div ref={create}>
+                <Menu label="Create (C)" triggerClass="icon-btn create-btn" className="create-menu" options={options}>
+                  <Icon name="plus" size={18} />
+                </Menu>
               </div>
             )}
-          </div>
-          {(can("bookings") || can("operations") || can("leads")) && (
-            <Menu
-              label="Create new"
-              triggerClass="btn btn-dark"
-              options={[
-                ...(can("bookings") && role !== "finance"
-                  ? [
-                      { label: "Booking", onSelect: () => navigate("/hq/bookings/new") },
-                      {
-                        label: "Block dates",
-                        onSelect: () => navigate("/hq/bookings/new?type=blocked"),
-                      },
-                    ]
-                  : []),
-                ...(can("operations")
-                  ? [{ label: "Task", onSelect: () => navigate("/hq/operations?new=1") }]
-                  : []),
-                ...(can("leads")
-                  ? [{ label: "Owner lead", onSelect: () => navigate("/hq/leads") }]
-                  : []),
-              ]}
-            >
-              <Icon name="plus" size={16} />
-              New
-            </Menu>
-          )}
-        </>
-      )}
-      <Menu
-        label={`Account: ${me}, ${roles[role].label}`}
-        className="user-menu"
-        triggerClass="user-button"
-        options={[
-          ...(Object.keys(roles) as Role[]).map((key) => ({
-            label: `View as ${roles[key].label.toLowerCase()}`,
-            meta: key === role ? "✓" : "",
-            onSelect: () => {
-              setRole(key);
-              navigate("/hq");
-            },
-          })),
-          {
-            label: density === "compact" ? "Comfortable rows" : "Compact rows",
-            onSelect: () => setDensity(density === "compact" ? "comfortable" : "compact"),
-          },
-          {
-            label: theme === "dark" ? "Light theme" : "Dark theme",
-            onSelect: () => setTheme(theme === "dark" ? "light" : "dark"),
-          },
-          { label: "Mobile app preview", onSelect: () => navigate("/hq/app") },
-          { label: "Sign out", onSelect: () => navigate("/hq/sign-in") },
-        ]}
-      >
-        <Avatar name={me} />
-        <span>
-          <strong>{me}</strong>
-          {roles[role].label}
-        </span>
-        <Icon name="chevron" size={14} />
-      </Menu>
+          </>
+        )}
+        <AccountMenu />
+      </div>
     </header>
   );
 }
@@ -487,10 +634,12 @@ const useNarrow = () => {
 };
 
 function Frame({ path }: { path: string }) {
-  const { role, density, theme, open } = useHq();
+  const { role, density, theme, open, booking, me } = useHq();
   const [first = "", ...rest] = path.split("/").slice(2);
-  const [small, setSmall] = useState(() => window.matchMedia("(max-width: 1200px)").matches);
+  // At 1280 and below the menu starts as the icon rail.
+  const [small, setSmall] = useState(() => window.matchMedia("(max-width: 1320px)").matches);
   const [searching, setSearching] = useState(previewState() === "search");
+  const [help, setHelp] = useState(false);
   const narrow = useNarrow();
   const main = useRef<HTMLElement>(null);
   const screen = screens.find((one) => one.path === first);
@@ -506,6 +655,18 @@ function Frame({ path }: { path: string }) {
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [path]);
+  // The open side panel is part of the address, so a link brings a colleague to the same view.
+  const { setOpen } = useHq();
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get("selected");
+    if (ref && booking(ref)) setOpen({ ref });
+  }, []);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set("selected", open.ref);
+    else url.searchParams.delete("selected");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [open?.ref]);
   const wrap = (children: ReactNode, name = "") => (
     <div className={`hq ${name}`} data-theme={theme} data-density={density}>
       {children}
@@ -519,38 +680,64 @@ function Frame({ path }: { path: string }) {
     return wrap(
       <OwnerPortal
         tab={first}
-        topBar={(title: string) => <TopBar title={title} onSearch={() => {}} />}
+        topBar={(title: string) => <TopBar owner crumbs={[{ label: title }]} onSearch={() => {}} />}
       />,
       "hq-shell",
     );
   const allowed = screen && canOpen(role, first);
+  const detail = rest[0] && rest[0] !== "new" ? (booking(rest[0])?.ref ?? rest[0]) : rest[0] === "new" ? "New" : "";
+  const crumbs = allowed
+    ? [
+        { label: screen.label, to: `/hq${screen.path && `/${screen.path}`}` },
+        ...(detail ? [{ label: detail }] : []),
+      ]
+    : [{ label: "Not found" }];
+  const pageHead = allowed && !screen.bare && !detail;
   return wrap(
     <>
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      <Sidebar current={first} small={small} setSmall={setSmall} />
+      <Sidebar current={first} small={small} setSmall={setSmall} onHelp={() => setHelp(true)} />
       <div className="hq-page">
-        <TopBar title={allowed ? screen.label : "Not found"} onSearch={() => setSearching(true)} />
-        <main id="main" tabIndex={-1} ref={main}>
-          {allowed ? (
-            screen.view(rest)
-          ) : (
-            <div className="hq-empty">
-              <p>This page doesn’t exist, or your role can’t open it.</p>
-              <Button variant="dark" onClick={() => navigate("/hq")}>
-                Back to the dashboard
-              </Button>
-            </div>
-          )}
-        </main>
+        <TopBar crumbs={crumbs} onSearch={() => setSearching(true)} />
+        <div className="hq-body">
+          <main id="main" tabIndex={-1} ref={main} className={screen?.bare ? "is-bare" : ""}>
+            {pageHead && (
+              <div className="page-head">
+                <div>
+                  <h1>{first === "" ? greeting(me.split(" ")[0]) : screen.label}</h1>
+                  <p>
+                    <span>{fullDay(TODAY)} · Dubai time</span>
+                    <span id="hq-page-context" />
+                  </p>
+                </div>
+                <div className="page-actions" id="hq-page-actions" />
+              </div>
+            )}
+            {allowed ? (
+              screen.view(rest)
+            ) : (
+              <div className="hq-empty">
+                <p>This page doesn’t exist, or your role can’t open it.</p>
+                <Button onClick={() => navigate("/hq")}>Back to the dashboard</Button>
+              </div>
+            )}
+          </main>
+          <div id="hq-inspector" />
+        </div>
       </div>
       {open && <BookingDrawer key={open.ref} />}
       {searching && <Palette onClose={() => setSearching(false)} />}
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
     </>,
     "hq-shell",
   );
 }
+const greeting = (name: string) => {
+  const hour = new Date().getHours();
+  return `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, ${name}`;
+};
 
 export default function Hq({ path }: { path: string }) {
   return (

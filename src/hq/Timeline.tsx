@@ -23,7 +23,7 @@ import {
 } from "./data";
 import { rateFor } from "./rates";
 import { canOpen, useHq } from "./store";
-import { ChannelBadge, ChannelMark, IdChip, PaidChip, StageChip } from "./ui";
+import { ChannelBadge, ChannelMark, ReadinessMeter, StageChip, UnitThumb } from "./ui";
 
 export type Move = { booking: Booking; start: number; nights: number };
 export type Pick = { unit: string; start: number; nights: number; x: number; y: number };
@@ -39,7 +39,7 @@ function Bar({
   width: number;
   onMove?: (move: Move) => void;
 }) {
-  const { setOpen, role } = useHq();
+  const { setOpen, role, tasks } = useHq();
   const [card, setCard] = useState<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ start: number; nights: number } | null>(null);
   const origin = useRef<{ x: number; edge: boolean } | null>(null);
@@ -51,6 +51,12 @@ function Bar({
   const first = sale
     ? `${booking.guest.split(" ")[0]} ${booking.guest.split(" ").at(-1)![0]}.`
     : booking.guest;
+  // A stay that began before the visible range is cut at the left edge. It keeps its name and
+  // shows a ◂ edge, so it never reads as "A… 4n".
+  const cut = start - from + 0.5 < 0;
+  const visible = (nights + Math.min(0, start - from + 0.5)) * width - 4;
+  const idMissing = sale && booking.start >= 0 && (booking.id === "missing" || booking.id === "rejected");
+  const unpaid = sale && !booking.paid && booking.state === "active";
   const show = (target: HTMLElement) => {
     const box = target.getBoundingClientRect();
     setCard({
@@ -88,14 +94,14 @@ function Bar({
     <>
       <button
         type="button"
-        className={`bar is-${booking.channel} ${booking.conflict ? "is-conflict" : ""} ${drag ? "is-dragging" : ""} ${stage === "out" ? "is-out" : ""}`}
+        className={`bar is-${booking.channel} ${booking.conflict ? "is-conflict" : ""} ${drag ? "is-dragging" : ""} ${stage === "out" ? "is-out" : ""} ${cut ? "is-cut" : ""}`}
         // Half a day in at check-in and checkout, so two stays can share a turnover day.
         // A stay that began earlier starts at the edge, so its name stays in view.
         style={{
           left: Math.max(0, start - from + 0.5) * width + 2,
           width: (nights + Math.min(0, start - from + 0.5)) * width - 4,
         }}
-        aria-label={`${booking.guest}, ${channels[booking.channel].label}, ${fullDay(booking.start)} to ${fullDay(endOf(booking))}, ${stages[stage]}${booking.conflict ? ", overbooking" : ""}`}
+        aria-label={`${booking.guest}, ${channels[booking.channel].label}, ${fullDay(booking.start)} to ${fullDay(endOf(booking))}, ${stages[stage]}${booking.conflict ? ", overbooking" : ""}${idMissing ? ", ID missing" : ""}${unpaid ? ", payment due" : ""}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -115,13 +121,24 @@ function Bar({
           setOpen({ ref: booking.ref });
         }}
       >
+        {cut && (
+          <span className="cut-edge" aria-hidden="true">
+            ◂
+          </span>
+        )}
         {booking.conflict ? (
           <Icon name="alert" size={14} />
         ) : (
-          <ChannelMark channel={booking.channel} />
+          !cut && visible > 70 && <ChannelMark channel={booking.channel} />
         )}
         <span>{first}</span>
-        {nights * width > 130 && <small>{nights}n</small>}
+        {visible > 130 && <small>{nights} n</small>}
+        {(idMissing || unpaid) && visible > 110 && (
+          <span className="bar-flags" aria-hidden="true">
+            {idMissing && <Icon name="document" size={13} />}
+            {unpaid && <b>AED</b>}
+          </span>
+        )}
       </button>
       {card && (
         <div
@@ -143,8 +160,9 @@ function Bar({
               </p>
               <p className="chips">
                 <StageChip booking={booking} />
-                <PaidChip booking={booking} />
-                <IdChip booking={booking} />
+                {booking.state === "active" && !booking.in && !booking.out && (
+                  <ReadinessMeter booking={booking} tasks={tasks} />
+                )}
               </p>
             </>
           )}
@@ -241,11 +259,29 @@ export function Timeline({
               return (
                 <div key={name}>
                   <p className="timeline-group">
-                    {name} · {here.length}
+                    {name} · {plural(here.length, "unit")} ·{" "}
+                    {Math.round(
+                      (bookings.filter(
+                        (one) =>
+                          one.state === "active" &&
+                          isSale(one) &&
+                          !one.conflict &&
+                          here.some(({ id }) => id === one.unit),
+                      ).reduce(
+                        (sum, one) =>
+                          sum + Math.max(0, Math.min(endOf(one), from + days) - Math.max(one.start, from)),
+                        0,
+                      ) /
+                        (here.length * days)) *
+                        100,
+                    )}
+                    % booked
                   </p>
                   {here.map((unit) => (
                     <div className="timeline-row" key={unit.id}>
-                      <div>
+                      <div className="unit-row-head">
+                        {!compact && <UnitThumb unit={unit} square />}
+                        <span>
                         <strong>{unit.code}</strong>
                         {!compact && <small>Studio · 2 guests</small>}
                         {unit.permit.expires < 0 && (
@@ -253,6 +289,7 @@ export function Timeline({
                             <Icon name="alert" size={13} /> Permit expired
                           </span>
                         )}
+                        </span>
                       </div>
                       <div
                         className={`timeline-cells ${onPick ? "is-pickable" : ""}`}

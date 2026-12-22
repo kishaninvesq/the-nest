@@ -1,11 +1,22 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "../controls";
+import React, { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Dialog, Menu } from "../controls";
 import { save } from "../downloads";
-import { Button, Icon, IconButton, type IconName } from "../nest";
-import { channels, stageOf, stages, type Booking, type Channel, type Stage } from "./data";
+import { Button, Icon, IconButton, photo, type IconName } from "../nest";
+import {
+  channels,
+  shortDay,
+  stageOf,
+  stages,
+  type Booking,
+  type Channel,
+  type Stage,
+  type Task,
+  type Unit,
+} from "./data";
 import { useHq } from "./store";
 
-type Tone = "success" | "warning" | "info" | "error" | "neutral";
+export type Tone = "success" | "warning" | "info" | "error" | "neutral" | "gold";
 /** Always an icon and words. Colour only supports them. */
 export function Chip({
   tone,
@@ -36,9 +47,50 @@ export function StageChip({ booking }: { booking: Booking }) {
   const stage = stageOf(booking);
   const [tone, icon] = stageLook[stage];
   return (
-    <Chip tone={tone} icon={icon}>
+    <span className={`status-pill tone-${tone}`}>
+      <Icon name={icon} size={14} />
       {stages[stage]}
-    </Chip>
+    </span>
+  );
+}
+/** "Unit: All ▾". A filter that reads as a sentence, highlighted and clearable once it's set. */
+export function FilterChip<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  all = "All",
+}: {
+  label: string;
+  value: T | "";
+  options: { value: T; label: string }[];
+  onChange: (value: T | "") => void;
+  all?: string;
+}) {
+  const current = options.find((one) => one.value === value);
+  return (
+    <span className={`filter-chip ${current ? "is-set" : ""}`}>
+      <Menu
+        label={`${label}: ${current?.label ?? all}. Change`}
+        triggerClass="filter-chip-button"
+        options={[
+          { label: all, meta: value ? "" : "✓", onSelect: () => onChange("") },
+          ...options.map((one) => ({
+            label: one.label,
+            meta: one.value === value ? "✓" : "",
+            onSelect: () => onChange(one.value),
+          })),
+        ]}
+      >
+        <span>{label}:</span> {current?.label ?? all}
+        <Icon name="chevron" size={12} />
+      </Menu>
+      {current && (
+        <button type="button" className="filter-clear" aria-label={`Clear the ${label.toLowerCase()} filter`} onClick={() => onChange("")}>
+          <Icon name="close" size={12} />
+        </button>
+      )}
+    </span>
   );
 }
 export function IdChip({ booking }: { booking: Booking }) {
@@ -107,11 +159,40 @@ export const initials = (name: string) =>
     .map((part) => part[0])
     .slice(0, 2)
     .join("");
-export const Avatar = ({ name }: { name: string }) => (
-  <span className="hq-avatar" aria-hidden="true">
-    {initials(name)}
-  </span>
+/** A stable warm tint per person, so avatars in a list are told apart at a glance. */
+const avatarHues = [28, 200, 150, 340, 260, 90, 12, 180];
+export const Avatar = ({ name, size }: { name: string; size?: number }) => {
+  const hue = avatarHues[[...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 8];
+  return (
+    <span
+      className="hq-avatar"
+      aria-hidden="true"
+      style={{ "--hue": hue, ...(size ? { width: size, height: size } : {}) } as React.CSSProperties}
+    >
+      {initials(name)}
+    </span>
+  );
+};
+/** A small photo of the unit. Decorative: the unit name is always next to it. */
+export const UnitThumb = ({ unit, square = false }: { unit: Unit; square?: boolean }) => (
+  <img
+    className={`thumb ${square ? "is-square" : ""}`}
+    src={photo(unit.img)}
+    alt=""
+    loading="lazy"
+    style={{ objectPosition: unit.position }}
+  />
 );
+/**
+ * Nationality as a small code tag. Flag emoji don't draw on Windows, so a tag reads the same
+ * everywhere, and screen readers hear the country code once.
+ */
+export const Flag = ({ code }: { code: string }) =>
+  code.length === 2 ? (
+    <span className="flag" title={code}>
+      {code.toUpperCase()}
+    </span>
+  ) : null;
 
 export function Card({
   title,
@@ -255,6 +336,8 @@ export function DataTable<T>({
   size = 25,
   file,
   initialSort = "",
+  selected,
+  group,
 }: {
   caption: string;
   rows: T[];
@@ -268,6 +351,10 @@ export function DataTable<T>({
   /** Adds column settings and a CSV export under this name. */
   file?: string;
   initialSort?: string;
+  /** The row open in the inspector. */
+  selected?: string;
+  /** Heads each run of rows that share this label, while no column sort is chosen. */
+  group?: (row: T) => string;
 }) {
   const [sort, setSort] = useState(initialSort);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -299,19 +386,16 @@ export function DataTable<T>({
   }
   return (
     <div className="table-card">
-      {(file || chosen.length > 0) && (
-        <div className={`table-bar ${chosen.length ? "has-picked" : ""}`}>
-          {chosen.length > 0 && bulk ? (
-            <>
-              <p role="status">{chosen.length} selected</p>
-              {bulk(chosen, () => setPicked([]))}
-              <button type="button" className="hq-link" onClick={() => setPicked([])}>
-                Clear
-              </button>
-            </>
-          ) : (
-            <p>{rows.length} in total</p>
-          )}
+      {chosen.length > 0 && bulk && (
+        <div className="bulk-bar" role="region" aria-label="Selected rows">
+          <p role="status">{chosen.length} selected</p>
+          {bulk(chosen, () => setPicked([]))}
+          <IconButton icon="close" label="Clear the selection" onClick={() => setPicked([])} />
+        </div>
+      )}
+      {file && (
+        <div className="table-bar">
+          <p>{rows.length} in total</p>
           {file && (
             <div>
               <details className="column-menu">
@@ -403,10 +487,20 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => (
+            {shown.map((row, index) => (
+              <Fragment key={id(row)}>
+                {group && !sort && group(row) !== (index ? group(shown[index - 1]) : "") && (
+                  <tr className="group-row">
+                    <th
+                      scope="colgroup"
+                      colSpan={visible.length + (bulk ? 1 : 0) + (onOpen ? 1 : 0)}
+                    >
+                      {group(row)}
+                    </th>
+                  </tr>
+                )}
               <tr
-                key={id(row)}
-                className={picked.includes(id(row)) ? "is-picked" : ""}
+                className={`${picked.includes(id(row)) ? "is-picked" : ""} ${selected === id(row) ? "is-selected" : ""}`}
                 // A shortcut for the mouse. The button in the last cell does the same for everyone.
                 onClick={(event) => {
                   if (!(event.target as HTMLElement).closest("button,a,input,select,label"))
@@ -444,6 +538,7 @@ export function DataTable<T>({
                   </td>
                 )}
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -473,20 +568,109 @@ export function DataTable<T>({
 }
 
 /* Overlays */
-/** Slides in from the side and keeps the page behind visible for context. */
-export function Drawer({
-  title,
-  status,
-  onClose,
-  footer,
-  children,
-}: {
+type DrawerProps = {
   title: ReactNode;
   status?: ReactNode;
+  /** One line under the title, such as the reference, channel and unit. */
+  sub?: ReactNode;
+  lead?: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
   children: ReactNode;
-}) {
+  /** Moves to the item above or below in the list the panel was opened from. */
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** Opens the full page for this item. */
+  onFull?: () => void;
+  wide?: boolean;
+};
+/**
+ * The inspector. In the desktop shell it docks to the right of the page, which shrinks so the
+ * list stays usable. Elsewhere (the phone app) it falls back to a modal sheet.
+ */
+export function Drawer(props: DrawerProps) {
+  const slot = document.getElementById("hq-inspector");
+  return slot ? createPortal(<Inspector {...props} />, slot) : <ModalDrawer {...props} />;
+}
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  !!target.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox]");
+function Inspector({
+  title,
+  status,
+  sub,
+  lead,
+  onClose,
+  footer,
+  children,
+  onPrev,
+  onNext,
+  onFull,
+  wide,
+}: DrawerProps) {
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const keys = useRef({ onClose, onPrev, onNext, onFull });
+  keys.current = { onClose, onPrev, onNext, onFull };
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    heading.current?.focus({ preventScroll: true });
+    function onKey(event: KeyboardEvent) {
+      // A dialog or menu on top handles its own keys.
+      if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const { onClose, onPrev, onNext, onFull } = keys.current;
+      if (event.key === "Escape") onClose();
+      else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && onFull) onFull();
+      else if (typing(event.target)) return;
+      else if (event.key === "ArrowUp" && onPrev && panel.current?.contains(document.activeElement))
+        onPrev();
+      else if (event.key === "ArrowDown" && onNext && panel.current?.contains(document.activeElement))
+        onNext();
+      else return;
+      event.preventDefault();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
+        opener?.isConnected && opener.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <aside
+      ref={panel}
+      className={`inspector ${wide ? "is-wide" : ""}`}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={id}
+    >
+      <header className="inspector-head">
+        {lead}
+        <div className="inspector-title">
+          <h2 id={id} ref={heading} tabIndex={-1}>
+            {title}
+          </h2>
+          {sub && <p>{sub}</p>}
+        </div>
+        {status}
+        <div className="inspector-tools">
+          {(onPrev || onNext) && (
+            <>
+              <IconButton icon="up" label="Previous (↑)" disabled={!onPrev} onClick={onPrev} />
+              <IconButton icon="down" label="Next (↓)" disabled={!onNext} onClick={onNext} />
+            </>
+          )}
+          {onFull && <IconButton icon="share" label="Open full page (⌘ Enter)" onClick={onFull} />}
+          <IconButton icon="close" label="Close (Esc)" onClick={onClose} />
+        </div>
+      </header>
+      <div className="drawer-body">{children}</div>
+      {footer && <footer className="inspector-foot">{footer}</footer>}
+    </aside>
+  );
+}
+function ModalDrawer({ title, status, onClose, footer, children }: DrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -523,6 +707,203 @@ export function Drawer({
     </dialog>
   );
 }
+
+/** Page actions live in the page header that the shell draws. Screens send theirs here. */
+export function PageActions({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("hq-page-actions")), []);
+  return slot ? createPortal(children, slot) : null;
+}
+/** Extra context next to the page title, such as "3 arrivals · 2 departures". */
+export function PageContext({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("hq-page-context")), []);
+  return slot ? createPortal(children, slot) : null;
+}
+
+/* Status */
+export type PillOption<T extends string> = {
+  value: T;
+  label: string;
+  tone: Tone;
+  icon: IconName;
+  hint?: string;
+};
+/**
+ * One interactive status. It replaces every select inside a card: the pill shows the state,
+ * and opens a menu of the other states, each with a line on what it means.
+ */
+export function StatusPill<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: PillOption<T>[];
+  onChange?: (value: T) => void;
+  label: string;
+}) {
+  const current = options.find((one) => one.value === value) ?? options[0];
+  const inside = (
+    <>
+      <Icon name={current.icon} size={14} />
+      {current.label}
+    </>
+  );
+  if (!onChange) return <span className={`status-pill tone-${current.tone}`}>{inside}</span>;
+  return (
+    <Menu
+      className="status-menu"
+      triggerClass={`status-pill tone-${current.tone}`}
+      label={`${label}: ${current.label}. Change`}
+      options={options
+        .filter((one) => one.value !== value)
+        .map((one) => ({
+          label: one.label,
+          meta: one.hint ?? "",
+          onSelect: () => onChange(one.value),
+        }))}
+    >
+      {inside}
+      <Icon name="chevron" size={12} />
+    </Menu>
+  );
+}
+
+export type ReadyItem = {
+  key: "id" | "payment" | "registration" | "cleaning";
+  label: string;
+  done: boolean;
+  text: string;
+  /** What to do about it, when something is left. */
+  action?: string;
+};
+/** The four things a stay needs before the guest gets the keys. */
+export function readinessOf(booking: Booking, tasks: Task[] = []): ReadyItem[] {
+  const viaChannel = booking.channel === "airbnb" || booking.channel === "booking";
+  const clean = tasks.find(
+    (task) => task.unit === booking.unit && task.type === "Cleaning" && task.due === booking.start,
+  );
+  // A clean for a later arrival isn't due yet, so it doesn't count against the stay.
+  const cleanDone =
+    booking.start > 0 || !clean || clean.status === "Ready" || clean.status === "Inspected";
+  return [
+    {
+      key: "id",
+      label: "ID",
+      done: booking.id === "approved",
+      text: {
+        missing: "Missing",
+        uploaded: "Uploaded, to review",
+        approved: "Approved",
+        rejected: "Rejected, new one needed",
+      }[booking.id],
+      action: booking.id === "uploaded" ? "Review ID" : booking.id === "approved" ? undefined : "Request ID",
+    },
+    {
+      key: "payment",
+      label: "Payment",
+      done: booking.paid,
+      text: booking.paid
+        ? viaChannel
+          ? `Collected by ${channels[booking.channel].label}`
+          : "Paid"
+        : "Due",
+      action: booking.paid ? undefined : "Send link",
+    },
+    {
+      key: "registration",
+      label: "Registration",
+      done: booking.reg === "confirmed" || booking.reg === "submitted",
+      text: {
+        todo: "To submit",
+        submitted: "Submitted",
+        confirmed: "Registered",
+        rejected: "Rejected",
+      }[booking.reg],
+      action: booking.reg === "todo" || booking.reg === "rejected" ? "Mark submitted" : undefined,
+    },
+    {
+      key: "cleaning",
+      label: "Cleaning",
+      done: cleanDone,
+      text: clean
+        ? `${clean.status === "Inspected" ? "Ready" : clean.status} · ${clean.who}`
+        : booking.start > 0
+          ? `Scheduled for ${shortDay(booking.start)}`
+          : "Ready",
+    },
+  ];
+}
+/** Four segments and a label. The tooltip lists each item, so colour never carries it alone. */
+export function ReadinessMeter({
+  booking,
+  tasks,
+  compact = false,
+}: {
+  booking: Booking;
+  tasks?: Task[];
+  compact?: boolean;
+}) {
+  const items = readinessOf(booking, tasks);
+  const ready = items.filter(({ done }) => done).length;
+  const id = useId();
+  return (
+    <span className={`readiness ${ready === 4 ? "is-ready" : ""}`} tabIndex={0} aria-describedby={id}>
+      <span className="readiness-bar" aria-hidden="true">
+        {items.map(({ key, done }) => (
+          <i key={key} className={done ? "is-done" : ""} />
+        ))}
+      </span>
+      <span className={compact ? "sr-only" : "readiness-label"}>
+        {ready === 4 ? "Ready" : `${ready} of 4 ready`}
+      </span>
+      <span role="tooltip" id={id} className="readiness-tip">
+        {items.map(({ key, label, done, text }) => (
+          <span key={key}>
+            <Icon name={done ? "check" : "clock"} size={12} />
+            <b>{label}</b> {text}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** A small ring for validity, progress and health. */
+export function Ring({
+  value,
+  size = 44,
+  tone = "gold",
+  children,
+  label,
+}: {
+  value: number;
+  size?: number;
+  tone?: "gold" | "success" | "warning" | "error";
+  children?: ReactNode;
+  label?: string;
+}) {
+  const r = size / 2 - 4;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className={`hq-ring is-${tone}`} style={{ width: size, height: size }} role={label ? "img" : undefined} aria-label={label}>
+      <svg width={size} height={size} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          strokeDasharray={`${Math.max(0, Math.min(1, value)) * c} ${c}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      {children && <span aria-hidden={label ? true : undefined}>{children}</span>}
+    </span>
+  );
+}
+
 export function Confirm({
   title,
   action,

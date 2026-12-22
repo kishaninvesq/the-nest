@@ -13,7 +13,23 @@ import {
   type Task,
 } from "./data";
 import { useHq } from "./store";
-import { Card, Chip, Choose, DataTable, Drawer, Facts, Input, Tabs } from "./ui";
+import {
+  Avatar,
+  Card,
+  Chip,
+  Choose,
+  DataTable,
+  Drawer,
+  Empty,
+  Facts,
+  Input,
+  PageActions,
+  Ring,
+  StatusPill,
+  Tabs,
+  UnitThumb,
+  type PillOption,
+} from "./ui";
 
 export const taskTone = (status: Task["status"]) =>
   status === "Ready" || status === "Inspected" || status === "Done"
@@ -27,6 +43,63 @@ export const TaskChip = ({ task }: { task: Task }) => (
   </Chip>
 );
 const tabs = ["Turnovers today", "All tasks", "Maintenance", "Supplies"] as const;
+
+/** One pill for a turnover. Each state says what it means, so nobody has to guess. */
+const cleaningPills: PillOption<Cleaning>[] = [
+  { value: "Dirty", label: "Dirty", tone: "warning", icon: "alert", hint: "Guest has left. Not started." },
+  { value: "In progress", label: "In progress", tone: "info", icon: "broom", hint: "The cleaner is in the studio." },
+  { value: "Cleaned", label: "Cleaned", tone: "info", icon: "check", hint: "Done. Waiting for an inspection." },
+  { value: "Inspected", label: "Inspected", tone: "success", icon: "eye", hint: "Checked by a supervisor." },
+  { value: "Ready", label: "Ready", tone: "success", icon: "key", hint: "Ready for the next guest." },
+];
+type Upkeep = "To do" | "In progress" | "Waiting parts" | "Done";
+const maintenanceStages: PillOption<Upkeep>[] = [
+  { value: "To do", label: "Open", tone: "warning", icon: "alert", hint: "Reported, nobody on it yet." },
+  { value: "In progress", label: "In progress", tone: "info", icon: "wrench", hint: "Someone is working on it." },
+  { value: "Waiting parts", label: "Waiting parts", tone: "neutral", icon: "clock", hint: "Paused until a part arrives." },
+  { value: "Done", label: "Done", tone: "success", icon: "check", hint: "Fixed. Cost can go to the owner." },
+];
+const maintenanceStage = (status: Task["status"]): Upkeep =>
+  status === "Done" || status === "Waiting parts" || status === "In progress" ? status : "To do";
+const hours = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h + (m || 0) / 60;
+};
+const span = (length: number) => {
+  const h = Math.floor(length);
+  const m = Math.round((length - h) * 60);
+  return m ? `${h} h ${m} m` : `${h} h`;
+};
+
+/** Checkout to check-in on one line, 09:00 to 21:00, with the clean placed on it. */
+function TimeBar({
+  from,
+  to,
+  out,
+  in: arrival,
+  tone,
+}: {
+  from: number;
+  to: number;
+  out?: { at: number; who: string };
+  in?: { at: number; who: string };
+  tone: "done" | "tight" | "open";
+}) {
+  const at = (hour: number) => `${((Math.min(21, Math.max(9, hour)) - 9) / 12) * 100}%`;
+  const clock = new Date();
+  const now = clock.getHours() + clock.getMinutes() / 60;
+  return (
+    <div className="time-bar" aria-hidden="true">
+      <span className={`time-clean is-${tone}`} style={{ left: at(from), width: `calc(${at(to)} - ${at(from)})` }} />
+      {out && <i className="time-out" style={{ left: at(out.at) }} />}
+      {arrival && <i className="time-in" style={{ left: at(arrival.at) }} />}
+      {now > 9 && now < 21 && <i className="time-now" style={{ left: at(now) }} />}
+      <small style={{ left: 0 }}>09:00</small>
+      <small style={{ left: "50%" }}>15:00</small>
+      <small style={{ left: "100%" }}>21:00</small>
+    </div>
+  );
+}
 
 export function TaskChecklist({ task, large = false }: { task: Task; large?: boolean }) {
   const { updateTask, showToast } = useHq();
@@ -259,86 +332,187 @@ export function Operations() {
     {
       key: "status",
       label: "Status",
-      cell: (one: Task) => <TaskChip task={one} />,
+      cell: (one: Task) =>
+        one.type === "Cleaning" ? (
+          <StatusPill
+            label={`Status of ${one.title}, ${unitById(one.unit).code}`}
+            value={one.status as Cleaning}
+            options={cleaningPills}
+            onChange={(status) => updateTask(one.id, { status })}
+          />
+        ) : (
+          <StatusPill
+            label={`Status of ${one.title}`}
+            value={maintenanceStage(one.status)}
+            options={maintenanceStages}
+            onChange={(status) => updateTask(one.id, { status })}
+          />
+        ),
       sort: (one: Task) => one.status,
     },
   ];
   return (
     <div className="hq-stack">
-      <div className="toolbar">
-        <Tabs
-          label="Operations"
-          tabs={tabs}
-          value={tab}
-          onChange={setTab}
-          counts={{
-            "Turnovers today": turnovers.filter(({ status }) => status !== "Ready").length,
-            Maintenance: tasks.filter((one) => one.type === "Maintenance" && one.status !== "Done")
-              .length,
-          }}
-        />
+      <PageActions>
         <Button onClick={() => setAdding(true)}>
           <Icon name="plus" size={16} />
           Add task
         </Button>
-      </div>
-      {tab === "Turnovers today" && (
-        <ul className="turnovers">
-          {turnovers.map((task) => {
-            const stays = bookings.filter(
-              (one) => one.unit === task.unit && one.state === "active" && isSale(one),
+      </PageActions>
+      <Tabs
+        label="Operations"
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+        counts={{
+          "Turnovers today": turnovers.length,
+          Maintenance: tasks.filter((one) => one.type === "Maintenance" && one.status !== "Done")
+            .length,
+        }}
+      />
+      {tab === "Turnovers today" &&
+        (turnovers.length ? (
+          <ul className="turnovers-2026">
+            {turnovers.map((task) => {
+              const unit = unitById(task.unit);
+              const stays = bookings.filter(
+                (one) => one.unit === task.unit && one.state === "active" && isSale(one),
+              );
+              const leaving = stays.find((one) => endOf(one) === 0);
+              const coming = stays
+                .filter((one) => one.start >= 0)
+                .sort((a, b) => a.start - b.start)[0];
+              const issue = flagged(task.unit);
+              const done = task.items.filter(({ done }) => done).length;
+              const [from, to] = task.window.split("–").map(hours);
+              const arrives = coming?.start === 0 ? hours(coming.arrival) : undefined;
+              const finished = task.status === "Ready" || task.status === "Inspected";
+              const tight = !finished && arrives !== undefined && arrives - to < 1.5;
+              return (
+                <li key={task.id} className="card">
+                  <div className="turnover-unit">
+                    <UnitThumb unit={unit} />
+                    <span className="cell-two">
+                      <span>{unit.code}</span>
+                      <span>{unit.building}</span>
+                    </span>
+                  </div>
+                  <div className="turnover-time">
+                    <TimeBar
+                      from={from}
+                      to={to}
+                      out={leaving ? { at: 11, who: leaving.guest } : undefined}
+                      in={arrives !== undefined ? { at: arrives, who: coming!.guest } : undefined}
+                      tone={finished ? "done" : tight ? "tight" : "open"}
+                    />
+                    <p>
+                      <span>{leaving ? `Out 11:00 · ${leaving.guest}` : "Empty already"}</span>
+                      <span>
+                        {coming
+                          ? coming.start === 0
+                            ? `In ${coming.arrival} · ${coming.guest}`
+                            : `Next: ${coming.start === 1 ? "tomorrow" : `in ${coming.start} days`}, ${coming.guest}`
+                          : "No one booked"}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="turnover-flags">
+                    <Chip tone={tight ? "warning" : "neutral"} icon="clock">
+                      {span(to - from)} window
+                    </Chip>
+                    {issue && (
+                      <Chip tone="error" icon="wrench">
+                        {issue.title}
+                      </Chip>
+                    )}
+                  </div>
+                  <span className="turnover-who">
+                    <Avatar name={task.who} size={28} />
+                    {task.who}
+                  </span>
+                  <StatusPill
+                    label={`Cleaning status of ${unit.code}`}
+                    value={task.status as Cleaning}
+                    options={cleaningPills}
+                    onChange={(status) => updateTask(task.id, { status })}
+                  />
+                  <button
+                    type="button"
+                    className="ring-button"
+                    onClick={() => setOpen(task.id)}
+                    aria-label={`Checklist for ${unit.code}: ${done} of ${task.items.length} done. Open`}
+                  >
+                    <Ring value={done / task.items.length} size={40} tone={done === task.items.length ? "success" : "gold"}>
+                      {done}/{task.items.length}
+                    </Ring>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Empty title="No turnovers today. Enjoy the quiet." />
+        ))}
+      {tab === "Maintenance" && (
+        <div className="board maint-board">
+          {maintenanceStages.map(({ value, label }) => {
+            const list = tasks.filter(
+              (one) => one.type === "Maintenance" && maintenanceStage(one.status) === value,
             );
-            const leaving = stays.find((one) => endOf(one) === 0);
-            const coming = stays
-              .filter((one) => one.start >= 0)
-              .sort((a, b) => a.start - b.start)[0];
-            const issue = flagged(task.unit);
             return (
-              <li key={task.id} className="card">
-                <div>
-                  <strong>{unitById(task.unit).code}</strong>
-                  <small>{unitById(task.unit).building}</small>
-                </div>
-                <p>
-                  <span>Out</span> {leaving ? `11:00, ${leaving.guest}` : "Empty already"}
-                </p>
-                <p>
-                  <span>In</span>{" "}
-                  {coming
-                    ? coming.start === 0
-                      ? `${coming.arrival}, ${coming.guest}`
-                      : `${coming.start === 1 ? "Tomorrow" : `In ${coming.start} days`}, ${coming.guest}`
-                    : "No one booked"}
-                </p>
-                <p>
-                  <span>Clean</span> {task.window}, {task.who}
-                </p>
-                <Choose
-                  hidden
-                  label={`Status of ${unitById(task.unit).code}`}
-                  value={task.status as Cleaning}
-                  options={cleaningStates}
-                  onChange={(status) => updateTask(task.id, { status })}
-                />
-                <TaskChip task={task} />
-                {issue && (
-                  <Chip tone="error" icon="wrench">
-                    {issue.title}
-                  </Chip>
+              <section key={value} aria-label={`${label}, ${list.length}`}>
+                <header>
+                  <h2>{label}</h2>
+                  <span className="count">{list.length}</span>
+                </header>
+                {list.length ? (
+                  <ul>
+                    {list.map((one) => (
+                      <li key={one.id} className="board-card">
+                        <button type="button" className="board-open" onClick={() => setOpen(one.id)}>
+                          <strong>{one.title}</strong>
+                          <small>{unitById(one.unit).code} · {one.window}</small>
+                        </button>
+                        <p className="chips">
+                          {one.priority === "High" && (
+                            <Chip tone="error" icon="alert">
+                              High priority
+                            </Chip>
+                          )}
+                          {one.cost ? (
+                            <Chip tone="neutral" icon="wallet">
+                              {aed(one.cost)}
+                            </Chip>
+                          ) : null}
+                        </p>
+                        <footer>
+                          <span className="turnover-who">
+                            <Avatar name={one.who} size={24} />
+                            {one.who}
+                          </span>
+                          <StatusPill
+                            label={`Status of ${one.title}`}
+                            value={maintenanceStage(one.status)}
+                            options={maintenanceStages}
+                            onChange={(status) => updateTask(one.id, { status })}
+                          />
+                        </footer>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="board-empty">Nothing here.</p>
                 )}
-                <Button variant="secondary" onClick={() => setOpen(task.id)}>
-                  Checklist {task.items.filter(({ done }) => done).length}/{task.items.length}
-                </Button>
-              </li>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
-      {(tab === "All tasks" || tab === "Maintenance") && (
+      {tab === "All tasks" && (
         <DataTable<Task>
           key={tab}
           caption={tab}
-          rows={tab === "Maintenance" ? tasks.filter(({ type }) => type === "Maintenance") : tasks}
+          rows={tasks}
           id={(one) => one.id}
           onOpen={(one) => setOpen(one.id)}
           openLabel={(one) => `${one.title}, ${unitById(one.unit).code}`}

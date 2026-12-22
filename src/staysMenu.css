@@ -1,0 +1,593 @@
+/* The "Stays" mega menu, and the accordion that replaces it on phones. */
+
+.nav-links > .nav-link,
+.stays-menu > .nav-link {
+  font-size: 15px;
+  font-weight: 500;
+}
+.nav-links .nav-link:hover {
+  color: var(--text-brand);
+}
+.stays-menu .icon-chevron,
+.stays-accordion .icon-chevron {
+  transition: transform 200ms var(--ease);
+}
+.stays-menu [aria-expanded="true"] .icon-chevron,
+.stays-accordion [aria-expanded="true"] .icon-chevron {
+  transform: rotate(180deg);
+}
+.stays-menu > .nav-link[aria-expanded="true"]::after {
+  height: 2px;
+  background: var(--bg-brand);
+  transform: scaleX(1);
+}
+
+/* Frame */
+.nav-band {
+  position: relative;
+}
+/* Above the cookie banner, below toasts. */
+.site-header:has(.stays-panel) {
+  z-index: 21;
+}
+.nav-band:has(.stays-panel) {
+  background: var(--bg-canvas);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.stays-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: rgb(28 25 23 / 0.24);
+  animation: stays-fade 180ms var(--ease) both;
+}
+.stays-panel {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  border-block-start: 1px solid var(--border-default);
+  background: var(--bg-canvas);
+  box-shadow: 0 24px 48px -16px rgb(28 25 23 / 0.18);
+  animation: stays-in 180ms var(--ease) both;
+}
+/* Fills the space between the button and the panel, so a diagonal pointer never leaves the menu. */
+.stays-panel::before {
+  content: "";
+  position: absolute;
+  inset: -15px 0 100%;
+}
+.stays-scroll {
+  max-height: calc(100dvh - var(--nav-bottom, 108px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.stays-sheet {
+  position: relative;
+  isolation: isolate;
+  padding-block: 40px 32px;
+}
+.stays-sheet::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: 320px;
+  height: 320px;
+  background: var(--bg-inverse);
+  opacity: 0.03;
+  mask-image: var(--mashrabiya), radial-gradient(circle at right bottom, black, transparent 72%);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+[dir="rtl"] .stays-sheet::after {
+  mask-image: var(--mashrabiya), radial-gradient(circle at left bottom, black, transparent 72%);
+}
+@keyframes stays-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes stays-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+/* Columns 1–3, 4–9 and 10–12 of the page grid */
+.stays-zones {
+  display: grid;
+  grid-template-columns: minmax(0, 282fr) minmax(0, 588fr) minmax(0, 282fr);
+  gap: 24px;
+}
+.stays-zone {
+  animation: stays-in 180ms var(--ease) both;
+}
+.zone-featured {
+  animation-delay: 40ms;
+}
+.zone-plan,
+.stays-strip {
+  animation-delay: 80ms;
+}
+
+/* A. Residences */
+.zone-residences > ul {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 14px;
+}
+.residence-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 10px;
+  border-radius: 12px;
+  transition: background-color 150ms var(--ease);
+}
+.residence-row img {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.residence-row strong,
+.residence-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.residence-row strong {
+  font: 500 16px/1.35 var(--font-heading);
+  transition: color 150ms var(--ease);
+}
+.residence-row small {
+  margin-block-start: 2px;
+  color: var(--text-secondary);
+  font: 400 13px/1.4 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.residence-row .icon {
+  color: var(--text-brand);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+.residence-row:is(:hover, :focus-visible, .is-active) {
+  background: var(--bg-surface);
+}
+.residence-row:is(:hover, :focus-visible, .is-active) strong {
+  color: var(--text-brand);
+}
+.residence-row:is(:hover, :focus-visible, .is-active) .icon {
+  opacity: 1;
+  transform: none;
+}
+.zone-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  margin-block-start: 16px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--border-default);
+}
+.zone-links a,
+.featured-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-brand);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.zone-links a:hover,
+.featured-head a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* B. Featured studios */
+.zone-featured {
+  display: grid;
+}
+.featured-set {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms linear,
+    visibility 0s 200ms;
+}
+.featured-set.is-shown {
+  opacity: 1;
+  visibility: visible;
+  /* Shown at once, so quick tabbing never skips the cards. */
+  transition: opacity 200ms linear;
+}
+.featured-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  /* The link is 44 tall. This keeps the kicker level with the other two. */
+  margin-block: -14px 0;
+}
+.featured-head a {
+  font-size: 14px;
+}
+.mini-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.mini-card {
+  position: relative;
+  min-width: 0;
+}
+.mini-media {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+}
+.mini-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 600ms var(--ease);
+}
+.mini-number {
+  margin-block-start: 12px;
+  color: var(--text-brand);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mini-title {
+  display: block;
+  overflow: hidden;
+  margin-block: 4px;
+  font: 500 15px/1.4 var(--font-heading);
+  text-overflow: ellipsis;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+/* The whole card opens the studio. The heart sits above this. */
+.mini-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+}
+.mini-card:hover .mini-media img {
+  transform: scale(1.03);
+}
+.mini-card:hover .mini-title {
+  text-decoration: underline;
+}
+.mini-title:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.mini-card:has(.mini-title:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-canvas);
+}
+.mini-price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 15px/1.4 var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mini-price > :last-child {
+  font: 500 12px/1.4 var(--font-body);
+}
+/* A 36 circle inside a 44 target */
+.mini-heart {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  isolation: isolate;
+}
+.mini-heart::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--bg-canvas);
+  transition: background-color 150ms var(--ease);
+}
+.mini-heart:is(:hover, :active):not(:disabled) {
+  background: none;
+}
+.mini-heart:hover::before {
+  background: var(--bg-brand-soft);
+}
+.mini-heart .icon {
+  width: 18px;
+  height: 18px;
+}
+.mini-heart.is-saved .icon {
+  fill: var(--bg-brand);
+  stroke: var(--text-brand);
+}
+
+/* C. Plan your stay */
+.zone-plan {
+  align-self: start;
+  padding: 24px 24px 12px;
+  border-radius: var(--r-large);
+  background: var(--bg-surface);
+}
+.plan-tonight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green-600);
+}
+.plan-dates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  padding-inline: 14px;
+  border: 1px solid var(--stone-500);
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 150ms var(--ease);
+}
+.plan-dates .icon {
+  color: var(--text-brand);
+}
+.plan-dates:hover {
+  border-color: var(--text-brand);
+}
+.btn.plan-check {
+  width: 100%;
+  min-height: 48px;
+  margin-block-start: 8px;
+}
+.plan-links {
+  margin-block-start: 16px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--border-default);
+}
+.plan-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  transition: color 150ms var(--ease);
+}
+.plan-links .icon {
+  color: var(--text-brand);
+}
+.plan-links a:hover {
+  color: var(--text-brand);
+}
+[dir="rtl"] :is(.residence-row, .featured-head, .plan-links) .icon-arrow {
+  scale: -1 1;
+}
+
+/* Bottom strip */
+.stays-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 56px;
+  margin-block-start: 24px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--border-default);
+  animation: stays-in 180ms 80ms var(--ease) both;
+}
+.stays-strip ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.stays-strip li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stays-strip li .icon {
+  color: var(--text-brand);
+}
+.btn.strip-concierge {
+  position: relative;
+  flex: none;
+  min-height: 40px;
+  padding: 6px 18px;
+  background: transparent;
+  font-size: 13px;
+}
+.btn.strip-concierge:hover {
+  background: var(--bg-brand-soft);
+}
+.strip-concierge::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.strip-concierge .icon {
+  color: var(--text-brand);
+}
+
+/* Narrower than the 1200 grid: C moves under A, and B shows two larger, square cards. */
+@media (max-width: 1279px) {
+  .stays-zones {
+    grid-template-columns: 282px minmax(0, 1fr);
+    gap: 24px 32px;
+  }
+  .zone-featured {
+    grid-area: 1 / 2 / span 2;
+  }
+  .zone-plan {
+    grid-column: 1;
+  }
+  .zone-featured .mini-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .zone-featured .mini-card:nth-child(3) {
+    display: none;
+  }
+  .zone-featured .mini-media {
+    aspect-ratio: 1;
+  }
+}
+
+/* Tablet: one zone per row, and "Stays" stays in the nav next to the menu button. */
+@media (max-width: 920px) {
+  .nav-inner {
+    grid-template-columns: 1fr auto auto;
+  }
+  .nav-inner > .nav-links {
+    display: flex;
+  }
+  .nav-links > .nav-link {
+    display: none;
+  }
+  .stays-zones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stays-zone {
+    grid-area: auto;
+  }
+  .zone-featured .mini-cards,
+  .stays-accordion .mini-cards {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    /* Room for the focus ring, which the scroll container would cut off. */
+    margin: -4px calc(-1 * var(--page-margin));
+    padding: 4px var(--page-margin);
+    scroll-padding-inline: var(--page-margin);
+    scrollbar-width: none;
+  }
+  .zone-featured .mini-card,
+  .zone-featured .mini-card:nth-child(3) {
+    display: block;
+    flex: 0 0 180px;
+    scroll-snap-align: start;
+  }
+  .zone-featured .mini-media {
+    aspect-ratio: 4 / 3;
+  }
+  .zone-plan {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+    padding-block-end: 24px;
+  }
+  .zone-plan .kicker {
+    grid-column: 1 / -1;
+  }
+  .plan-links {
+    margin: 8px 0 0;
+    padding: 0;
+    border: 0;
+  }
+  .plan-links li + li {
+    border-block-start: 1px solid var(--border-default);
+  }
+
+  .mobile-menu-links > .stays-accordion {
+    display: block;
+    padding: 0;
+  }
+  .stays-accordion > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 56px;
+    font: inherit;
+  }
+  .stays-accordion > div {
+    padding-block: 4px 20px;
+  }
+  .stays-accordion .residence-row {
+    margin-inline: -10px;
+  }
+  .stays-accordion .residence-row .icon {
+    opacity: 1;
+    transform: none;
+  }
+  .stays-accordion .mini-cards {
+    gap: 16px;
+    margin-block: 12px 16px;
+  }
+  .stays-accordion .mini-card {
+    flex: 0 0 160px;
+    scroll-snap-align: start;
+  }
+  .stays-accordion .mini-heart .icon {
+    color: inherit;
+  }
+  .stays-accordion .btn {
+    width: 100%;
+  }
+}
+/* Phones use the full-screen menu instead. */
+@media (max-width: 660px) {
+  .nav-inner {
+    grid-template-columns: 1fr auto;
+  }
+  .nav-inner > .nav-links {
+    display: none;
+  }
+}
+
+/* index.css turns every animation off for reduced motion. A plain fade is still welcome here. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    .stays-menu .stays-panel,
+    .stays-menu .stays-backdrop {
+      animation: stays-fade 180ms linear !important;
+    }
+    .stays-menu .featured-set {
+      transition: opacity 200ms linear !important;
+    }
+  }
+}

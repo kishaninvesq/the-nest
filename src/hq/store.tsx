@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { navigate } from "../router";
 import type { Toast } from "../store";
 import {
   channels,
@@ -36,7 +37,19 @@ export const access: Record<Exclude<Role, "owner">, string[]> = {
 /** Revenue and money figures are only for the people who work with them. */
 export const seesMoney = (role: Role) => role === "admin" || role === "finance";
 
-export type Rule = { id: string; name: string; detail: string; on: boolean };
+export type Rule = {
+  id: string;
+  name: string;
+  detail: string;
+  on: boolean;
+  /** Percent on top of the base rate. Negative is a discount. */
+  change: number;
+  kind: "dates" | "weekend" | "soon" | "long";
+  /** First and last night, for rules that run between dates. */
+  from?: number;
+  to?: number;
+};
+export type Step = "Draft" | "Approved" | "Sent" | "Paid";
 export type DayRate = { rate?: number; min?: number; closed?: boolean };
 export type NewStay = { unit: string; start: number; nights: number };
 
@@ -62,7 +75,8 @@ function usePreference<T extends string>(name: string, initial: T) {
 function useHqState() {
   const [role, setRole] = usePreference<Role>("role", "admin");
   const [density, setDensity] = usePreference<"comfortable" | "compact">("density", "comfortable");
-  const [theme, setTheme] = usePreference<"light" | "dark">("theme", "light");
+  // Dark first. A new key, so earlier light-theme choices from the old design don't carry over.
+  const [theme, setTheme] = usePreference<"light" | "dark">("theme-2026", "dark");
   const [bookings, setBookings] = useState(initialBookings);
   const [tasks, setTasks] = useState(initialTasks);
   const [threads, setThreads] = useState(initialThreads);
@@ -72,15 +86,26 @@ function useHqState() {
   const [expenses, setExpenses] = useState(initialExpenses);
   const [stock] = useState(initialStock);
   const [audit, setAudit] = useState(initialAudit);
-  const [open, setOpen] = useState<{ ref: string; tab?: string } | null>(null);
+  /** The booking in the inspector, and the list it was opened from so ↑ and ↓ can move along it. */
+  const [open, setOpenState] = useState<{ ref: string; tab?: string; list?: string[] } | null>(null);
+  /** The last few bookings opened, for the command bar. */
+  const [recent, setRecent] = useState<string[]>([]);
+  const setOpen = (next: { ref: string; tab?: string; list?: string[] } | null) => {
+    setOpenState(next);
+    if (next) setRecent((list) => [next.ref, ...list.filter((one) => one !== next.ref)].slice(0, 4));
+  };
+  /** Units a channel has no listing for yet, as "channel:unit". */
+  const [unlinked, setUnlinked] = useState(["booking:610"]);
+  /** Where each owner statement is, as "owner-monthsBack". Anything missing is a draft. */
+  const [statementSteps, setStatementSteps] = useState<Record<string, Step>>({});
   const [preset, setPreset] = useState<NewStay | null>(null);
   const [toast, showToast] = useState<Toast | null>(null);
   const [rates, setRates] = useState<Record<string, DayRate>>({});
   const [rules, setRules] = useState<Rule[]>([
-    { id: "season", name: "Winter season", detail: "20 Dec – 5 Jan · +20%", on: true },
-    { id: "weekend", name: "Weekend uplift", detail: "Fri and Sat · +10%", on: true },
-    { id: "last", name: "Last-minute discount", detail: "Within 3 days · −10%", on: false },
-    { id: "long", name: "Weekly stay", detail: "7 nights or more · −8%", on: false },
+    { id: "season", name: "Winter season", detail: "20 Dec – 5 Jan · +20%", on: true, change: 20, kind: "dates", from: 3, to: 19 },
+    { id: "weekend", name: "Weekend uplift", detail: "Fri and Sat · +10%", on: true, change: 10, kind: "weekend" },
+    { id: "last", name: "Last-minute discount", detail: "Within 3 days · −10%", on: false, change: -10, kind: "soon" },
+    { id: "long", name: "Weekly stay", detail: "7 nights or more · −8%", on: false, change: -8, kind: "long" },
   ]);
   const me: string = roles[role].person;
 
@@ -112,7 +137,13 @@ function useHqState() {
             ...list,
           ];
       return all.map((one) =>
-        one.ref === guest ? { ...one, messages: [...one.messages, message] } : one,
+        one.ref === guest
+          ? {
+              ...one,
+              done: message.from === "guest" ? false : one.done,
+              messages: [...one.messages, message],
+            }
+          : one,
       );
     });
   }
@@ -161,20 +192,56 @@ function useHqState() {
     },
     tasks,
     updateTask: (id: string, patch: Partial<Task>) =>
-      setTasks((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one))),
+      setTasks((list) =>
+        list.map((one) => {
+          if (one.id !== id) return one;
+          const moved = patch.status && patch.status !== one.status;
+          const time = new Date().toTimeString().slice(0, 5);
+          return {
+            ...one,
+            ...patch,
+            log: moved ? [{ what: `${me}: ${patch.status}`, at: time }, ...(one.log ?? [])] : one.log,
+          };
+        }),
+      ),
     addTask: (task: Task) => setTasks((list) => [task, ...list]),
     threads,
     say,
     readThread: (id: string) =>
       setThreads((list) => list.map((one) => (one.id === id ? { ...one, unread: false } : one))),
+    closeThread: (id: string, done: boolean) =>
+      setThreads((list) => list.map((one) => (one.id === id ? { ...one, done, unread: false } : one))),
     leads,
+    addLead: (lead: Lead) => setLeads((list) => [lead, ...list]),
     updateLead: (id: string, patch: Partial<Lead>) =>
       setLeads((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one))),
     reviews,
     updateReview: (id: string, patch: Partial<Review>) =>
       setReviews((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one))),
     sync,
+    recent,
+    unlinked,
+    linkUnit: (channel: string, unit: string) => {
+      setUnlinked((list) => list.filter((one) => one !== `${channel}:${unit}`));
+      setAudit((list) => [
+        { who: me, what: `Linked ${unitById(unit).code} to a Booking.com room`, when: "Today" },
+        ...list,
+      ]);
+    },
+    statementSteps,
+    setStatementStep: (key: string, step: Step) =>
+      setStatementSteps((all) => ({ ...all, [key]: step })),
     retrySync: (id: string) => {
+      // Trying again can't work while the room is still unlinked, so say what to do instead.
+      const failed = sync.find((one) => one.id === id)!;
+      const gap = unlinked.find((one) => one.startsWith(`${failed.channel}:`));
+      if (gap) {
+        showToast({
+          message: `${channels[failed.channel].label} still can’t accept the update because ${unitById(gap.split(":")[1]).code} isn’t linked. Link it in Channel manager, then retry.`,
+          action: { label: "Link it", run: () => navigate("/hq/channels?link=610") },
+        });
+        return;
+      }
       setSync((list) => [
         {
           id: `${id}-r`,
@@ -208,9 +275,47 @@ function useHqState() {
     rules,
     toggleRule: (id: string) =>
       setRules((list) => list.map((one) => (one.id === id ? { ...one, on: !one.on } : one))),
+    addRule: (rule: Rule) => setRules((list) => [...list, rule]),
+    /** Moves a rule to a new place in the order. */
+    moveRule: (id: string, to: number) =>
+      setRules((list) => {
+        const rule = list.find((one) => one.id === id);
+        if (!rule) return list;
+        const rest = list.filter((one) => one.id !== id);
+        const place = Math.max(0, Math.min(rest.length, to));
+        return [...rest.slice(0, place), rule, ...rest.slice(place)];
+      }),
     units,
   };
 }
+
+/**
+ * The item open in a screen's own side panel. It lives in the address as `?selected=`, so the
+ * view can be shared. Only one panel shows at a time, so it closes when a booking opens.
+ */
+export function useSelected() {
+  const { open, setOpen } = useHq();
+  const [id, setId] = useState(() => {
+    const asked = new URLSearchParams(window.location.search).get("selected") ?? "";
+    return isBookingRef(asked) ? "" : asked;
+  });
+  useEffect(() => {
+    if (open) setId("");
+  }, [open?.ref]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const now = url.searchParams.get("selected");
+    if (id) url.searchParams.set("selected", id);
+    else if (now && !isBookingRef(now)) url.searchParams.delete("selected");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [id]);
+  const select = (next: string) => {
+    if (next && open) setOpen(null);
+    setId(next);
+  };
+  return [id, select] as const;
+}
+export const isBookingRef = (value: string) => /^(TN|BL)-/.test(value);
 
 const HqContext = createContext<ReturnType<typeof useHqState> | null>(null);
 export function HqProvider({ children }: { children: ReactNode }) {

@@ -22,16 +22,11 @@ export default function Landing() {
   const [where, setWhere] = useState<BuildingFilter>(buildings[0]);
   const [filter, setFilter] = useState<BuildingFilter>(buildings[0]);
   const [datesOpen, setDatesOpen] = useState(false);
-  const stays = useRef<HTMLElement>(null);
+
   const filterTabs = useRef<HTMLDivElement>(null);
   const properties =
     filter === buildings[0] ? studios : studios.filter((studio) => studio.building === filter);
-  function goToStays(value: BuildingFilter) {
-    setWhere(value);
-    setFilter(value);
-    stays.current?.focus({ preventScroll: true });
-    stays.current?.scrollIntoView({ block: "start" });
-  }
+
   function changeFilter(value: BuildingFilter) {
     setFilter(value);
     setWhere(value);
@@ -54,7 +49,7 @@ export default function Landing() {
   return (
     <>
       <span id="home" className="home-anchor" aria-hidden="true" />
-      <Header onStays={goToStays} />
+      <Header />
       <main id="main" tabIndex={-1}>
         <section className="hero-wrap" aria-labelledby="hero-title">
           <div className="hero dark pattern">
@@ -118,7 +113,6 @@ export default function Landing() {
         <section
           id="stays"
           className="shell stays-section section-gap"
-          ref={stays}
           tabIndex={-1}
           aria-labelledby="stays-title"
         >

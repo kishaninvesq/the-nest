@@ -290,14 +290,89 @@ export function ChannelShare({
 }
 
 export function Sparkline({ values }: { values: number[] }) {
+  const id = useId().replace(/:/g, "");
   const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
   const point = (value: number, index: number) =>
-    [(index / (values.length - 1)) * 60 + 2, 28 - (value / max) * 24] as const;
+    [
+      (index / Math.max(1, values.length - 1)) * 92 + 2,
+      29 - ((value - min) / (max - min || 1)) * 25,
+    ] as const;
+  const line = values.map((value, index) => point(value, index).join(",")).join(" ");
   const [x, y] = point(values[values.length - 1], values.length - 1);
   return (
-    <svg className="sparkline" viewBox="0 0 66 32" width="66" height="32" aria-hidden="true">
-      <polyline points={values.map((value, index) => point(value, index).join(",")).join(" ")} />
+    <svg className="sparkline" viewBox="0 0 96 32" width="96" height="32" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="var(--gold)" stopOpacity="0.24" />
+          <stop offset="1" stopColor="var(--gold)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`2,32 ${line} 94,32`} fill={`url(#${id})`} />
+      <polyline points={line} />
       <circle cx={x} cy={y} r="2.5" />
     </svg>
+  );
+}
+
+/** A donut for a whole split by channel, with the legend as text so nothing rests on colour. */
+export function Donut({
+  amounts,
+  format,
+  center,
+}: {
+  amounts: Partial<Record<Channel, number>>;
+  format: (value: number) => string;
+  center?: { value: string; label: string };
+}) {
+  const id = useId();
+  const total = sellingChannels.reduce((sum, channel) => sum + (amounts[channel] ?? 0), 0) || 1;
+  const parts = sellingChannels
+    .map((channel) => ({ channel, value: amounts[channel] ?? 0, share: (amounts[channel] ?? 0) / total }))
+    .filter(({ value }) => value > 0);
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <div className="donut">
+      <div className="donut-plot">
+        <svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-labelledby={id}>
+          <circle cx="66" cy="66" r={r} className="donut-track" />
+          {parts.map(({ channel, share }) => {
+            const length = Math.max(0, share * c - 3);
+            const dash = (
+              <circle
+                key={channel}
+                cx="66"
+                cy="66"
+                r={r}
+                className={`donut-part is-${channel}`}
+                strokeDasharray={`${length} ${c}`}
+                strokeDashoffset={-offset}
+                transform="rotate(-90 66 66)"
+              />
+            );
+            offset += share * c;
+            return dash;
+          })}
+        </svg>
+        {center && (
+          <p>
+            <strong>{center.value}</strong>
+            <span>{center.label}</span>
+          </p>
+        )}
+      </div>
+      <ul id={id}>
+        {parts.map(({ channel, share, value }) => (
+          <li key={channel}>
+            <i className={`is-${channel}`} />
+            <span>{channels[channel].label}</span>
+            <strong>{percent(share)}</strong>
+            <small>{format(value)}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

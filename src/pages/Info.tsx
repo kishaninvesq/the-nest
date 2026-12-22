@@ -53,7 +53,7 @@ export function HouseRules() {
           </div>
         ))}
       </dl>
-      <section aria-labelledby="checkin-title">
+      <section id="check-in" tabIndex={-1} aria-labelledby="checkin-title">
         <h2 id="checkin-title">
           Check-in in <strong>four steps</strong>
         </h2>

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { Notice, TextField } from "../journey";
 import { Button, Icon, Photo, Wordmark } from "../nest";
 import { Link, previewState } from "../router";
-import { PreviewStrip } from "../site";
 import { CodeInput, Segmented } from "../ui";
 
 const ways = ["Email & password", "One-time code"] as const;
@@ -38,7 +37,6 @@ export default function OwnerLogin() {
         <p>Your statements, bookings and payouts, in one place.</p>
       </div>
       <main id="main" tabIndex={-1}>
-        <PreviewStrip />
         <div className="login-form">
           <h1>Owner portal</h1>
           {done ? (

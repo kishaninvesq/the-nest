@@ -240,40 +240,46 @@ const random = () => {
   return seed / 2147483648;
 };
 const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
-const people: [string, string][] = [
-  ["Amelia Clarke", "GB"],
-  ["Noah Fischer", "DE"],
-  ["Ines Moreau", "FR"],
-  ["Arjun Patel", "IN"],
-  ["Sofia Rossi", "IT"],
-  ["Liam O’Brien", "IE"],
-  ["Hana Suzuki", "JP"],
-  ["Mateo Garcia", "ES"],
-  ["Layla Nasser", "SA"],
-  ["Oliver Jensen", "DK"],
-  ["Anna Novak", "CZ"],
-  ["Yusuf Demir", "TR"],
-  ["Grace Wong", "SG"],
-  ["Lucas Silva", "BR"],
-  ["Maryam Al Harthy", "OM"],
-  ["Ethan Brooks", "US"],
-  ["Nora Lindqvist", "SE"],
-  ["Ravi Shah", "IN"],
-  ["Clara Dubois", "FR"],
-  ["Ahmed Farouk", "EG"],
-  ["Emily Scott", "AU"],
-  ["Jakub Wozniak", "PL"],
-  ["Zara Ahmed", "PK"],
-  ["Pieter de Vries", "NL"],
+/** First names and surnames from the same place, so every guest reads like a real person. */
+const people: [string, string[], string[]][] = [
+  ["GB", ["Amelia", "Harry", "Charlotte", "James", "Imogen"], ["Clarke", "Turner", "Hughes", "Fletcher", "Walsh"]],
+  ["DE", ["Noah", "Lena", "Felix", "Hannah", "Moritz"], ["Fischer", "Schmidt", "Krüger", "Wagner", "Becker"]],
+  ["FR", ["Inès", "Hugo", "Camille", "Louis", "Manon"], ["Moreau", "Laurent", "Girard", "Dubois", "Faure"]],
+  ["IN", ["Arjun", "Ananya", "Rohan", "Kavya", "Vikram"], ["Patel", "Iyer", "Mehta", "Reddy", "Kapoor"]],
+  ["IT", ["Sofia", "Marco", "Giulia", "Luca", "Chiara"], ["Rossi", "Bianchi", "Ferrari", "Romano", "Conti"]],
+  ["IE", ["Liam", "Aoife", "Cian", "Niamh", "Seán"], ["O’Brien", "Murphy", "Byrne", "Kelly", "Doyle"]],
+  ["JP", ["Hana", "Ren", "Yui", "Haruto", "Aoi"], ["Suzuki", "Tanaka", "Watanabe", "Ito", "Nakamura"]],
+  ["ES", ["Mateo", "Lucía", "Pablo", "Carmen", "Diego"], ["García", "Fernández", "López", "Martín", "Ruiz"]],
+  ["SA", ["Layla", "Faisal", "Noura", "Khalid", "Reem"], ["Al Qahtani", "Al Harbi", "Al Otaibi", "Al Ghamdi", "Al Zahrani"]],
+  ["DK", ["Oliver", "Freja", "Magnus", "Ida", "Emil"], ["Jensen", "Nielsen", "Hansen", "Larsen", "Madsen"]],
+  ["US", ["Ethan", "Madison", "Tyler", "Brooke", "Jordan"], ["Brooks", "Carter", "Reynolds", "Hayes", "Bennett"]],
+  ["SG", ["Grace", "Marcus", "Chloe", "Ryan", "Joanne"], ["Wong", "Tan", "Lim", "Ng", "Goh"]],
+  ["BR", ["Lucas", "Beatriz", "Gabriel", "Larissa", "Thiago"], ["Silva", "Souza", "Oliveira", "Costa", "Almeida"]],
+  ["SE", ["Nora", "Axel", "Elsa", "Viktor", "Astrid"], ["Lindqvist", "Johansson", "Berg", "Holm", "Sandberg"]],
+  ["EG", ["Ahmed", "Yasmin", "Omar", "Salma", "Karim"], ["Farouk", "Mansour", "Hassan", "Ezzat", "Shalaby"]],
+  ["AU", ["Emily", "Jack", "Ruby", "Cooper", "Isla"], ["Scott", "Mitchell", "Kennedy", "Walker", "Harris"]],
+  ["PL", ["Jakub", "Zofia", "Kacper", "Maja", "Antoni"], ["Wozniak", "Nowak", "Lewandowski", "Zielinska", "Kaminski"]],
+  ["PK", ["Zara", "Bilal", "Ayesha", "Hamza", "Mahnoor"], ["Ahmed", "Qureshi", "Malik", "Siddiqui", "Butt"]],
+  ["NL", ["Pieter", "Sanne", "Daan", "Femke", "Joost"], ["de Vries", "Bakker", "Visser", "Smit", "Mulder"]],
+  ["KR", ["Minji", "Jisoo", "Hyun", "Seo-yeon", "Dong-hyun"], ["Kim", "Park", "Choi", "Jung", "Kang"]],
+  ["NG", ["Chidi", "Amara", "Tunde", "Ifeoma", "Emeka"], ["Okafor", "Adeyemi", "Balogun", "Eze", "Nwosu"]],
+  ["CH", ["Luca", "Lea", "Nico", "Mia", "Jonas"], ["Meier", "Keller", "Brunner", "Frei", "Baumann"]],
 ];
 let nextRef = 48300;
 let nextPerson = 0;
-/** First and last names are paired differently each time round, so no guest is in two places. */
+const usedNames = new Set<string>();
+/** Walks the countries in turn and never repeats a name, so no guest is in two places at once. */
 function nextGuest(): [string, string] {
-  const index = nextPerson++;
-  const [first] = people[index % people.length][0].split(" ");
-  const [last, country] = people[(index + Math.floor(index / people.length) * 7) % people.length];
-  return [`${first} ${last.split(" ").slice(1).join(" ")}`, country];
+  for (;;) {
+    const index = nextPerson++;
+    const [country, firsts, lasts] = people[index % people.length];
+    const round = Math.floor(index / people.length);
+    // Over 25 rounds this visits every first name with every surname once.
+    const name = `${firsts[round % 5]} ${lasts[(round + Math.floor(round / 5)) % 5]}`;
+    if (usedNames.has(name) && round < 25) continue;
+    usedNames.add(name);
+    return [name, country];
+  }
 }
 function make(
   unit: string,
@@ -391,7 +397,29 @@ function fill(unit: string, from: number, to: number) {
   }
   return list;
 }
-export const initialBookings: Booking[] = Object.entries(anchors)
+/**
+ * About one stay in six goes to a guest who stayed before, at least two weeks earlier and never
+ * overlapping, so the guest list has real returning guests rather than "1 stay" on every row.
+ */
+function withReturning(list: Booking[]) {
+  const sales = list
+    .filter((one) => isSale(one) && one.state === "active" && usedNames.has(one.guest))
+    .sort((a, b) => a.start - b.start);
+  const busy = (guest: string, stay: Booking) =>
+    list.some(
+      (one) => one !== stay && one.guest === guest && one.start <= endOf(stay) && endOf(one) >= stay.start,
+    );
+  sales.forEach((stay, index) => {
+    if (index % 6 !== 5) return;
+    const earlier = sales.slice(0, index).filter((one) => endOf(one) + 14 <= stay.start);
+    const before = earlier[(index * 7) % Math.max(1, earlier.length)];
+    if (!before || busy(before.guest, stay)) return;
+    stay.guest = before.guest;
+    stay.country = before.country;
+  });
+  return list;
+}
+export const initialBookings: Booking[] = withReturning(Object.entries(anchors)
   .flatMap(([unit, fixed]) => {
     const first = fixed[0].start;
     const last = fixed.reduce((latest, one) => Math.max(latest, endOf(one)), 0);
@@ -402,7 +430,7 @@ export const initialBookings: Booking[] = Object.entries(anchors)
     make("508", 16, 3, "airbnb", ["Mila Horvat", "HR"], { state: "cancelled", created: -20 }),
     make("204", 25, 4, "booking", ["Samir Aziz", "LB"], { state: "cancelled", created: -12 }),
     make("311", -13, 2, "booking", ["Igor Pavlov", "RU"], { state: "noshow", id: "missing" }),
-  ])
+  ]))
   .map((booking) => ({
     ...booking,
     log: [
@@ -584,8 +612,10 @@ export type Task = {
   title: string;
   window: string;
   who: string;
-  status: Cleaning | "To do" | "Done";
+  status: Cleaning | "To do" | "In progress" | "Waiting parts" | "Done";
   due: number;
+  /** When each step happened, newest first. */
+  log?: { what: string; at: string }[];
   items: { label: string; done: boolean; photo?: boolean }[];
   priority?: "High" | "Normal";
   cost?: number;
@@ -617,7 +647,12 @@ const clean = (
   due,
   type: "Cleaning",
   title: "Turnover clean",
-  items: cleanList.map((label, index) => ({ label, done: index < done })),
+  items: cleanList.map((label, index) => ({ label, done: index < done, photo: index < done - 1 })),
+  log: [
+    ...(done === cleanList.length ? [{ what: "Checklist finished", at: "10:52" }] : []),
+    ...(done ? [{ what: `${who} started`, at: window.slice(0, 5) }] : []),
+    { what: `Assigned to ${who}`, at: "Yesterday 17:30" },
+  ],
 });
 export const initialTasks: Task[] = [
   clean("T-301", "204", "11:00–15:00", "Grace M.", "Ready", 6),
@@ -699,6 +734,8 @@ export type Thread = {
   via: "whatsapp" | "email" | "airbnb" | "booking";
   unread: boolean;
   who: string;
+  /** Closed by the team. A new message from the guest opens it again. */
+  done?: boolean;
   messages: Message[];
 };
 export const initialThreads: Thread[] = [
@@ -731,7 +768,7 @@ export const initialThreads: Thread[] = [
     ref: "Kenji Mori",
     via: "airbnb",
     unread: false,
-    who: "Sana Q.",
+    who: "Rohail A.",
     messages: [
       { from: "event", text: "Check-in guide sent", at: "Yesterday 10:00" },
       {
@@ -818,6 +855,15 @@ export type Lead = {
   days: number;
   who: string;
   notes: string[];
+  /** What happens next, and when it's due in days from today. */
+  next?: { what: string; due: number; at?: string };
+};
+const nextSteps: Partial<Record<Lead["stage"], Lead["next"]>> = {
+  New: { what: "Call back", due: 0, at: "16:00" },
+  Contacted: { what: "Build an income estimate", due: 1 },
+  "Estimate sent": { what: "Ask what they think of the estimate", due: 0, at: "17:30" },
+  Viewing: { what: "Confirm the visit result and send the contract", due: -2 },
+  "Contract sent": { what: "Chase the signed contract", due: 1 },
 };
 export const initialLeads: Lead[] = (
   [
@@ -826,7 +872,7 @@ export const initialLeads: Lead[] = (
     ["Aisha Karim", "Vitality Residence", "Studio", "Website form", "Contacted", 2],
     ["David Osei", "Other JVC building", "2 BR", "Referral", "Contacted", 4],
     ["Mei Lin Tan", "Stonehenge II", "Studio", "Website form", "Estimate sent", 3],
-    ["Khalid Bin Saeed", "Vitality Residence", "1 BR", "Referral", "Viewing", 5],
+    ["Khalid Bin Saeed", "Vitality Residence", "1 BR", "Referral", "Viewing", 9],
     ["Claire Bennett", "Stonehenge II", "Studio", "WhatsApp", "Contract sent", 2],
     ["Rajesh Menon", "Vitality Residence", "Studio", "Referral", "Onboarded", 12],
     ["Ivan Kolar", "Other Dubai area", "3 BR+", "Website form", "Lost", 9],
@@ -840,12 +886,32 @@ export const initialLeads: Lead[] = (
   stage,
   days,
   who: index % 2 ? "Rohail A." : "Nadia K.",
-  notes: [`Came in through ${source === "Website form" ? "the website form" : source}.`],
+  notes: [
+    `Came in through ${source === "Website form" ? "the website form" : source === "Referral" ? "a referral" : source}.`,
+  ],
+  next: nextSteps[stage],
 }));
 
+/** Sample contact details. The numbers are placeholders and the addresses can't receive mail. */
+export function contactOf(name: string) {
+  const code = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 1000, 7);
+  const plain = name
+    .normalize("NFD")
+    .replace(/[^a-zA-Z ]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/ +/g, ".");
+  return { phone: `+971 50 000 0${String(code).padStart(3, "0")}`, email: `${plain}@example.com` };
+}
+
 /* Reviews, channels and history */
+export const reviewParts = ["Cleanliness", "Location", "Check-in", "Value"] as const;
 export type Review = {
+  /** Out of 5, in the order of reviewParts. */
+  parts: readonly number[];
   id: string;
+  /** The stay it came from. */
+  ref: string;
   guest: string;
   unit: string;
   channel: Channel;
@@ -858,14 +924,14 @@ export type Review = {
 /** Each review belongs to a real stay in the data, so guest, unit, channel and date agree. */
 export const initialReviews: Review[] = (
   [
-    ["204", -6, 5, "Spotless, stylish, and the WhatsApp team answered within minutes.", true, true],
-    ["508", -9, 5, "Quiet building and a very comfortable bed. Check-in was simple.", false, false],
-    ["712", -14, 4, "Good location. The balcony light was not working.", true, false],
-    ["416", -20, 5, "Felt like a hotel, with more space.", false, true],
-    ["105", -26, 4, "Very clean. Wi-Fi dropped once in the evening.", false, false],
-    ["309", -31, 5, "The pool view in the morning is worth it.", true, false],
+    ["204", -6, 5, "Spotless, stylish, and the WhatsApp team answered within minutes.", true, true, [5, 5, 5, 5]],
+    ["508", -9, 5, "Quiet building and a very comfortable bed. Check-in was simple.", false, false, [5, 4, 5, 5]],
+    ["712", -14, 4, "Good location. The balcony light was not working.", true, false, [4, 5, 4, 4]],
+    ["416", -20, 5, "Felt like a hotel, with more space.", false, true, [5, 5, 5, 4]],
+    ["105", -26, 4, "Very clean. Wi-Fi dropped once in the evening.", false, false, [5, 4, 5, 4]],
+    ["309", -31, 5, "The pool view in the morning is worth it.", true, false, [5, 5, 4, 5]],
   ] as const
-).map(([unit, before, stars, text, replied, shown], index) => {
+).map(([unit, before, stars, text, replied, shown, parts], index) => {
   const stay = initialBookings
     .filter(
       (one) => one.unit === unit && isSale(one) && one.state === "active" && endOf(one) <= before,
@@ -873,6 +939,8 @@ export const initialReviews: Review[] = (
     .sort((a, b) => b.start - a.start)[0];
   return {
     id: `R-${index}`,
+    parts,
+    ref: stay.ref,
     guest: stay.guest,
     unit,
     channel: stay.channel,
@@ -896,12 +964,26 @@ export const initialSync: SyncEvent[] = [
     id: "s1",
     at: "Today 07:02",
     channel: "booking",
-    event: "Availability pushed",
+    event: "Rates pushed",
     ok: false,
-    detail: "Booking.com did not respond in time (error 504).",
+    detail: "Booking.com rejected the rate update for Studio 610: “Room not mapped”.",
   },
-  { id: "s2", at: "Today 06:58", channel: "airbnb", event: "Availability pushed", ok: true },
-  { id: "s3", at: "Today 06:57", channel: "direct", event: "Rates updated", ok: true },
+  {
+    id: "s2",
+    at: "Today 06:58",
+    channel: "airbnb",
+    event: "Availability pushed",
+    ok: true,
+    detail: "8 listings, next 365 days.",
+  },
+  {
+    id: "s3",
+    at: "Today 06:57",
+    channel: "direct",
+    event: "Rates updated",
+    ok: true,
+    detail: "8 studios. Winter season and weekend uplift applied.",
+  },
   {
     id: "s4",
     at: "Yesterday 22:41",
@@ -910,16 +992,30 @@ export const initialSync: SyncEvent[] = [
     ok: true,
     detail: "Jonas Weber, Studio 712. Overlaps an Airbnb booking.",
   },
-  { id: "s5", at: "Yesterday 22:40", channel: "airbnb", event: "Booking imported", ok: true },
-  { id: "s6", at: "Yesterday 18:00", channel: "booking", event: "Rates updated", ok: true },
+  {
+    id: "s5",
+    at: "Yesterday 22:40",
+    channel: "airbnb",
+    event: "Booking imported",
+    ok: true,
+    detail: "Elena Petrova, Studio 712, 28 Dec, 4 nights.",
+  },
+  {
+    id: "s6",
+    at: "Yesterday 18:00",
+    channel: "booking",
+    event: "Rates updated",
+    ok: true,
+    detail: "7 of 8 rooms. Studio 610 skipped because it isn’t linked.",
+  },
 ];
 export const initialAudit: LogEntry[] = [
   { who: "Sana Q.", what: "Sent the check-in guide to Alex Gordon", when: "Today 08:15" },
   { who: "Rohail A.", what: "Blocked Studio 610: permit expired", when: "12 Dec 09:30" },
   {
     who: "Hassan R.",
-    what: "Approved November statement for James Whitfield",
-    when: "5 Dec 14:02",
+    what: "Released the deposit hold for Ahmed Farouk",
+    when: "12 Dec 14:02",
   },
   {
     who: "Sana Q.",

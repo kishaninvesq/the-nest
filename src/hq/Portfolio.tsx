@@ -28,14 +28,19 @@ import { canOpen, useHq } from "./store";
 import {
   Card,
   ChannelBadge,
+  Avatar,
+  ChannelMark,
   Chip,
   Choose,
   DataTable,
   Empty,
   Facts,
   Input,
+  PageActions,
+  Ring,
   Switch,
   Tabs,
+  UnitThumb,
 } from "./ui";
 
 const StatusChip = ({ unit }: { unit: Unit }) => (
@@ -316,12 +321,18 @@ export function Properties({ id }: { id?: string }) {
         return (
           <li key={one.id}>
             <button type="button" onClick={() => navigate(`/hq/properties/${one.id}`)}>
-              <Photo name={one.img} position={one.position} alt="" />
-              <strong>{one.code}</strong>
-              <span>{one.building}</span>
-              <span className="chips">
-                <StatusChip unit={one} />
-                <PermitChip unit={one} />
+              <span className="unit-photo">
+                <Photo name={one.img} position={one.position} alt="" />
+                <span className="unit-photo-text">
+                  <strong>{one.code}</strong>
+                  <span>
+                    {one.name} · {one.building}
+                  </span>
+                </span>
+                <span className="chips">
+                  <StatusChip unit={one} />
+                  <PermitChip unit={one} />
+                </span>
               </span>
               <dl>
                 <div>
@@ -337,6 +348,10 @@ export function Properties({ id }: { id?: string }) {
                   <dd>{next ? (next.start === 0 ? "Today" : shortDay(next.start)) : "None"}</dd>
                 </div>
               </dl>
+              <span className="unit-owner">
+                <Avatar name={one.owner.name} size={22} />
+                Owner: {one.owner.name}
+              </span>
             </button>
           </li>
         );
@@ -440,7 +455,17 @@ export function Rates() {
               >
                 <i>{day(date).getDate()}</i>
                 {stay ? (
-                  <small>{isSale(stay) ? "Booked" : channels[stay.channel].label}</small>
+                  <>
+                    <small className="rate-muted">{isSale(stay) ? aed(rate) : ""}</small>
+                    <span
+                      className={`rate-stay is-${stay.channel} ${stay.start === date || day(date).getDay() === 1 || date === first ? "is-start" : ""} ${endOf(stay) - 1 === date || day(date).getDay() === 0 || date === first + length - 1 ? "is-end" : ""}`}
+                    >
+                      {(stay.start === date || day(date).getDay() === 1 || date === first) &&
+                        (isSale(stay)
+                          ? `${stay.guest.split(" ")[0]} ${stay.guest.split(" ").at(-1)![0]}.`
+                          : channels[stay.channel].label)}
+                    </span>
+                  </>
                 ) : closed ? (
                   <small>Closed</small>
                 ) : (
@@ -558,36 +583,81 @@ export function Channels() {
   const failing = (channel: Channel) => sync.find((one) => one.channel === channel && !one.ok);
   return (
     <div className="hq-stack">
-      <div className="channel-cards">
+      <div className="channel-cards-2026">
         {connected.map((channel) => {
           const failed = failing(channel);
           const last = sync.find((one) => one.channel === channel && one.ok);
+          const linked = channel === "booking" ? 7 : 8;
           return (
-            <Card key={channel} title={<ChannelBadge channel={channel} />}>
-              <Chip tone={failed ? "error" : "success"} icon={failed ? "alert" : "check"}>
-                {failed ? "Sync error" : "Connected"}
-              </Chip>
+            <section key={channel} className={`card channel-card ${failed ? "is-error" : ""}`}>
+              <div className="channel-card-top">
+                <Ring
+                  value={linked / 8}
+                  size={56}
+                  tone={linked === 8 ? "success" : "warning"}
+                  label={`${linked} of 8 units mapped`}
+                >
+                  {Math.round((linked / 8) * 100)}%
+                </Ring>
+                <div>
+                  <h2>
+                    <ChannelMark channel={channel} />
+                    {channels[channel].label}
+                  </h2>
+                  <Chip tone={failed ? "error" : "success"} icon={failed ? "alert" : "check"}>
+                    {failed ? "Sync failed" : "Connected"}
+                  </Chip>
+                </div>
+              </div>
+              {failed && (
+                <p className="channel-error" role="alert">
+                  {channels[channel].label} didn’t accept the last update ({failed.at.replace("Today ", "today at ")}).
+                  {channel === "booking"
+                    ? " Studio 610 isn’t linked to a Booking.com room. Link it, then retry."
+                    : ` ${failed.detail ?? ""} Retry, and if it fails again, check the connection.`}
+                </p>
+              )}
               <Facts
                 rows={[
                   ["Last good sync", last?.at ?? "None today"],
-                  ["Units linked", channel === "booking" ? "7 of 8" : "8 of 8"],
+                  ["Next sync", "In 12 min, every 15 min"],
+                  ["Units mapped", `${linked} of 8`],
                 ]}
               />
-              <Button
-                variant={failed ? "dark" : "secondary"}
-                onClick={() =>
-                  failed
-                    ? retrySync(failed.id)
-                    : showToast({ message: `${channels[channel].label} is up to date` })
-                }
-              >
-                <Icon name="refresh" size={16} />
-                {failed ? "Retry" : "Sync now"}
-              </Button>
-            </Card>
+              <div className="card-actions">
+                {failed && channel === "booking" ? (
+                  <>
+                    <Button
+                      onClick={() =>
+                        document.getElementById("mapping")?.scrollIntoView({ behavior: "smooth", block: "center" })
+                      }
+                    >
+                      Fix mapping
+                    </Button>
+                    <Button variant="secondary" onClick={() => retrySync(failed.id)}>
+                      <Icon name="refresh" size={16} />
+                      Retry
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      failed
+                        ? retrySync(failed.id)
+                        : showToast({ message: `${channels[channel].label} is up to date` })
+                    }
+                  >
+                    <Icon name="refresh" size={16} />
+                    {failed ? "Retry" : "Sync now"}
+                  </Button>
+                )}
+              </div>
+            </section>
           );
         })}
       </div>
+      <div id="mapping">
       <DataTable<Unit>
         caption="Linked listings"
         rows={units}
@@ -596,29 +666,57 @@ export function Channels() {
           {
             key: "unit",
             label: "Unit",
-            cell: (unit) => <strong>{unit.code}</strong>,
+            cell: (unit) => (
+              <span className="unit-cell">
+                <UnitThumb unit={unit} square />
+                <strong>{unit.code}</strong>
+              </span>
+            ),
             sort: (unit) => unit.code,
           },
           {
             key: "airbnb",
             label: "Airbnb listing",
-            cell: (unit) => <span className="mono">sample-a-{unit.id}</span>,
+            cell: (unit) => (
+              <span className="link-chip">
+                <Icon name="check" size={12} />
+                {`5${unit.id}0${unit.id.slice(-2)}18`}
+              </span>
+            ),
           },
           {
             key: "booking",
-            label: "Booking.com listing",
+            label: "Booking.com room",
             cell: (unit) =>
               unit.id === "610" ? (
-                <Chip tone="warning" icon="alert">
-                  Not linked
-                </Chip>
+                <button
+                  type="button"
+                  className="link-chip is-missing"
+                  onClick={() => showToast({ message: "Linking opens once Booking.com is connected for real" })}
+                >
+                  <Icon name="alert" size={12} />
+                  Unmapped · Link
+                </button>
               ) : (
-                <span className="mono">sample-b-{unit.id}</span>
+                <span className="link-chip">
+                  <Icon name="check" size={12} />
+                  {`88${unit.id}21`}
+                </span>
               ),
           },
-          { key: "site", label: "Website", cell: (unit) => unit.name },
+          {
+            key: "site",
+            label: "Website",
+            cell: (unit) => (
+              <span className="link-chip">
+                <Icon name="check" size={12} />
+                {unit.name}
+              </span>
+            ),
+          },
         ]}
       />
+      </div>
       <DataTable<SyncEvent>
         caption="Sync history"
         rows={sync}

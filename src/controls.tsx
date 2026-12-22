@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   buildings,
   Button,
@@ -16,7 +17,6 @@ import {
   Icon,
   IconButton,
   LinkButton,
-  photo,
   symbols,
   whatsapp,
   Wordmark,
@@ -25,7 +25,6 @@ import {
 } from "./nest";
 import {
   addDays,
-  buildingPath,
   count,
   dayKey,
   emptyRange,
@@ -41,7 +40,8 @@ import {
   type DateRange,
   type Guests,
 } from "./booking";
-import { Link, navigate, usePath } from "./router";
+import { Link, previewState, usePath } from "./router";
+import { StaysAccordion, StaysMenu } from "./staysMenu";
 import { useSite } from "./store";
 
 export function Dialog({
@@ -49,29 +49,52 @@ export function Dialog({
   children,
   onClose,
   className = "",
+  topLayer = true,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   className?: string;
+  /**
+   * False opens it as an ordinary layer over the page instead of a browser modal, so tools
+   * outside the app, such as the Figma capture toolbar, stay visible and clickable above it.
+   */
+  topLayer?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => {
     const dialog = ref.current!;
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.showModal();
+    // A browser modal blocks the page behind it and closes on Escape. Otherwise do both here.
+    const app = topLayer ? null : document.getElementById("root");
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) latestClose.current();
+    };
+    if (topLayer) dialog.showModal();
+    else {
+      dialog.show();
+      app?.setAttribute("inert", "");
+      document.addEventListener("keydown", onEscape);
+    }
     heading.current?.focus();
     return () => {
+      document.removeEventListener("keydown", onEscape);
+      app?.removeAttribute("inert");
       dialog.close();
       trigger?.focus();
     };
-  }, []);
-  return (
+  }, [topLayer]);
+  const content = (
     <dialog
       ref={ref}
       className={`dialog ${className}`}
+      aria-modal={topLayer ? undefined : true}
       aria-labelledby={id}
       onCancel={(event) => {
         event.preventDefault();
@@ -92,6 +115,7 @@ export function Dialog({
       </div>
     </dialog>
   );
+  return topLayer ? content : createPortal(content, document.body);
 }
 
 /** True when an open panel has too little room under its trigger and more above it. */
@@ -107,7 +131,7 @@ function useOpensUp(open: boolean, panel: RefObject<HTMLElement | null>) {
   return up;
 }
 
-type Option = { label: string; meta?: string; image?: string; onSelect: () => void };
+type Option = { label: string; meta?: string; onSelect: () => void };
 export function Menu({
   options,
   children,
@@ -207,7 +231,7 @@ export function Menu({
                 option.onSelect();
               }}
             >
-              {option.image && <img src={photo(option.image)} alt="" />}
+
               <span>{option.label}</span>
               {option.meta && <span className="menu-meta">{option.meta}</span>}
             </button>
@@ -223,14 +247,10 @@ const navPages = [
   ["Blog", "/blog"],
   ["Owner login", "/owner-login"],
 ];
-export function Header({ onStays }: { onStays?: (building: BuildingFilter) => void }) {
-  const { currency, setCurrency, saved } = useSite();
-  const goTo = (building: BuildingFilter) => {
-    if (building !== buildings[0]) navigate(buildingPath(building));
-    else if (onStays) onStays(building);
-    else navigate("/stays");
-  };
-  const [mobile, setMobile] = useState(false);
+export function Header() {
+  const { currency, setCurrency, saved, range, setRange } = useSite();
+  const [mobile, setMobile] = useState(() => previewState() === "menu-mobile");
+  const [datesOpen, setDatesOpen] = useState(false);
   const path = usePath();
   const savedLabel = `Saved studios${saved.length ? ` (${saved.length})` : ""}`;
   const [scrolled, setScrolled] = useState(false);
@@ -240,11 +260,7 @@ export function Header({ onStays }: { onStays?: (building: BuildingFilter) => vo
     window.addEventListener("scroll", track, { passive: true });
     return () => window.removeEventListener("scroll", track);
   }, []);
-  const staysOptions = buildings.map((building, i) => ({
-    label: `${building} (${i === 0 ? 8 : 4})`,
-    image: ["sunlit", "sage", "pool"][i],
-    onSelect: () => goTo(building),
-  }));
+
   const currencyOptions = currencies.map((value) => ({
     label: value,
     meta: symbols[value],
@@ -274,13 +290,7 @@ export function Header({ onStays }: { onStays?: (building: BuildingFilter) => vo
         <nav aria-label="Main" className="shell nav-inner">
           <Wordmark />
           <div className="nav-links">
-            <Menu
-              options={staysOptions}
-              triggerClass={`nav-link ${path === "/" || path.startsWith("/stays") ? "nav-current" : ""}`}
-              label="Stays"
-            >
-              Stays <Icon name="chevron" size={14} />
-            </Menu>
+            <StaysMenu datesOpen={datesOpen} onDates={() => setDatesOpen(true)} />
             {navPages.map(([label, to]) => (
               <Link
                 key={to}
@@ -330,26 +340,25 @@ export function Header({ onStays }: { onStays?: (building: BuildingFilter) => vo
           </div>
         </nav>
       </div>
+      {datesOpen && (
+        <DatesDialog
+          range={range}
+          onClose={() => setDatesOpen(false)}
+          onApply={(value) => {
+            setRange(value);
+            setDatesOpen(false);
+          }}
+        />
+      )}
       {mobile && (
         <Dialog
           title="Explore The Nest"
           className="mobile-menu pattern"
+          topLayer={false}
           onClose={() => setMobile(false)}
         >
           <div className="mobile-menu-links">
-            {buildings.map((building, index) => (
-              <Button
-                key={building}
-                variant="secondary"
-                onClick={() => {
-                  setMobile(false);
-                  goTo(building);
-                }}
-              >
-                {index === 0 ? "Stays · All JVC studios" : building}
-                <Icon name="arrow" />
-              </Button>
-            ))}
+            <StaysAccordion onPick={() => setMobile(false)} />
             {[...navPages, [savedLabel, "/saved"], ["Help center", "/help"]].map(([label, to]) => (
               <Link key={to} to={to} onClick={() => setMobile(false)}>
                 {label}

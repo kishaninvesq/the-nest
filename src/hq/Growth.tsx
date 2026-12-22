@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { categories, guestHelp, posts, type Post } from "../content";
 import { savePdf } from "../downloads";
-import { Button, Icon, Photo, studios } from "../nest";
+import { Button, Icon, Photo, studios, type IconName } from "../nest";
 import { navigate } from "../router";
 import {
   channels,
@@ -21,42 +21,87 @@ import {
   Card,
   ChannelBadge,
   Chip,
+  PageActions,
   Choose,
   DataTable,
   Empty,
   Facts,
   Input,
+  StatusPill,
   Switch,
   Tabs,
+  type Tone,
 } from "./ui";
 
 /* Owner leads */
+/** A rough monthly income range by unit type, until the estimate builder is used. */
+const estimate: Record<string, [number, number]> = {
+  Studio: [6, 8],
+  "1 BR": [8, 11],
+  "2 BR": [11, 15],
+  "3 BR+": [15, 20],
+};
+const stageHints: Record<Lead["stage"], string> = {
+  New: "Came in, nobody has replied yet.",
+  Contacted: "First call or message done.",
+  "Estimate sent": "Income estimate is with the owner.",
+  Viewing: "Visit to the unit is booked or done.",
+  "Contract sent": "Waiting for the signed contract.",
+  Onboarded: "Signed. The unit is being set up.",
+  Lost: "Not going ahead. Keep the reason in notes.",
+};
+const stagePills = leadStages.map((stage) => ({
+  value: stage,
+  label: stage,
+  hint: stageHints[stage],
+  tone: (stage === "Onboarded" ? "success" : stage === "Lost" ? "error" : stage === "New" ? "gold" : "info") as Tone,
+  icon: (stage === "Onboarded" ? "check" : stage === "Lost" ? "close" : stage === "New" ? "sparkle" : "arrow") as IconName,
+}));
+const sourceIcon: Record<Lead["source"], IconName> = {
+  "Website form": "globe",
+  WhatsApp: "whatsapp",
+  Referral: "users",
+};
 function LeadCard({ lead }: { lead: Lead }) {
   const { updateLead } = useHq();
+  const [low, high] = estimate[lead.unit] ?? [6, 8];
+  const stale = lead.days > 7 && lead.stage !== "Onboarded" && lead.stage !== "Lost";
   return (
     <li
-      className="lead-card"
+      className="board-card lead-card-2026"
       draggable
       onDragStart={(event) => event.dataTransfer.setData("text/plain", lead.id)}
     >
-      <button type="button" onClick={() => navigate(`/hq/leads/${lead.id}`)}>
+      <button type="button" className="board-open" onClick={() => navigate(`/hq/leads/${lead.id}`)}>
         <strong>{lead.name}</strong>
-        <span>
-          {lead.area}, {lead.unit}
-        </span>
+        <small>
+          {lead.area} · {lead.unit}
+        </small>
       </button>
-      <p>
-        {lead.source} · {lead.days ? `${plural(lead.days, "day")} here` : "New today"}
-        <Avatar name={lead.who} />
-        <span className="sr-only">Assigned to {lead.who}</span>
+      <p className="chips">
+        <Chip tone="neutral" icon={sourceIcon[lead.source]}>
+          {lead.source}
+        </Chip>
+        <Chip tone={stale ? "warning" : "neutral"} icon="clock">
+          {lead.days ? `${plural(lead.days, "day")} in stage` : "New today"}
+        </Chip>
       </p>
-      <Choose
-        hidden
-        label={`Move ${lead.name} to`}
-        value={lead.stage}
-        options={leadStages}
-        onChange={(stage) => updateLead(lead.id, { stage, days: 0 })}
-      />
+      <p className="lead-value">
+        Est. AED {low}–{high}k<small>/mo</small>
+      </p>
+      <footer>
+        <span className="turnover-who">
+          <Avatar name={lead.who} size={24} />
+          <span className="sr-only">Assigned to </span>
+          {lead.who}
+        </span>
+        <StatusPill
+          label={`Stage of ${lead.name}`}
+          value={lead.stage}
+          options={stagePills}
+          onChange={(stage) => updateLead(lead.id, { stage, days: 0 })}
+        />
+      </footer>
     </li>
   );
 }
@@ -82,10 +127,10 @@ function LeadDetail({ lead }: { lead: Lead }) {
             {lead.area}, {lead.unit} · {lead.source}
           </p>
         </div>
-        <Choose
-          label="Stage"
+        <StatusPill
+          label={`Stage of ${lead.name}`}
           value={lead.stage}
-          options={leadStages}
+          options={stagePills}
           onChange={(stage) => updateLead(lead.id, { stage, days: 0 })}
         />
         <Button variant="secondary" onClick={() => navigate("/hq/leads")}>
@@ -265,14 +310,25 @@ export function Leads({ id }: { id?: string }) {
                   updateLead(event.dataTransfer.getData("text/plain"), { stage, days: 0 });
                 }}
               >
-                <h2>
-                  {stage} <span className="count">{here.length}</span>
-                </h2>
-                <ul>
-                  {here.map((one) => (
-                    <LeadCard key={one.id} lead={one} />
-                  ))}
-                </ul>
+                <header>
+                  <h2>{stage}</h2>
+                  <span className="count">{here.length}</span>
+                  {here.length > 0 && (
+                    <small>
+                      AED {here.reduce((sum, one) => sum + (estimate[one.unit] ?? [6])[0], 0)}–
+                      {here.reduce((sum, one) => sum + (estimate[one.unit] ?? [6, 8])[1], 0)}k/mo
+                    </small>
+                  )}
+                </header>
+                {here.length ? (
+                  <ul>
+                    {here.map((one) => (
+                      <LeadCard key={one.id} lead={one} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="board-empty">No leads in this stage yet.</p>
+                )}
               </section>
             );
           })}
@@ -330,28 +386,32 @@ export function Leads({ id }: { id?: string }) {
       )}
       {view === "Funnel" && (
         <Card title="How far leads get">
-          <table className="hq-table is-small">
-            <thead>
-              <tr>
-                <th scope="col">Stage</th>
-                <th scope="col" className="end">
-                  Leads that reached it
-                </th>
-                <th scope="col" className="end">
-                  Of all leads
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {reached.map(({ stage, count }) => (
-                <tr key={stage}>
-                  <th scope="row">{stage}</th>
-                  <td className="end">{count}</td>
-                  <td className="end">{percent(count / leads.length)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ol className="funnel">
+            {reached.map(({ stage, count }, index) => {
+              const before = index ? reached[index - 1].count : count;
+              const stuck = leads.filter((one) => one.stage === stage);
+              const average = stuck.length
+                ? Math.round(stuck.reduce((sum, one) => sum + one.days, 0) / stuck.length)
+                : 0;
+              return (
+                <li key={stage}>
+                  <span className="funnel-label">
+                    <strong>{stage}</strong>
+                    <small>{stuck.length ? `avg ${plural(average, "day")} in stage` : "No one here now"}</small>
+                  </span>
+                  <span className="funnel-track">
+                    <i style={{ width: `${(count / leads.length) * 100}%` }} />
+                    <b>
+                      {count} · {percent(count / leads.length)}
+                    </b>
+                  </span>
+                  <span className="funnel-step">
+                    {index ? `${percent(before ? count / before : 0)} from ${reached[index - 1].stage.toLowerCase()}` : "All leads"}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
         </Card>
       )}
     </div>
@@ -696,10 +756,12 @@ export function Website({ start }: { start?: string }) {
       <div className="toolbar">
         <Tabs label="Website sections" tabs={webTabs} value={tab} onChange={setTab} />
         {tab === "Blog" && (
-          <Button onClick={() => setEditing(list.length)}>
-            <Icon name="plus" size={16} />
-            New article
-          </Button>
+          <PageActions>
+            <Button onClick={() => setEditing(list.length)}>
+              <Icon name="plus" size={16} />
+              New article
+            </Button>
+          </PageActions>
         )}
       </div>
       {tab === "Blog" && (

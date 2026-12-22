@@ -3,12 +3,14 @@ import { save } from "../downloads";
 import { Button, Icon } from "../nest";
 import { IdDecision } from "./Bookings";
 import {
+  aed,
   aed2,
   endOf,
   fullDay,
   isSale,
   monthOf,
   monthStart,
+  percent,
   performance,
   permitState,
   plural,
@@ -30,6 +32,7 @@ import {
   DataTable,
   Empty,
   Facts,
+  Flag,
   RegChip,
   SecureViewer,
   Tabs,
@@ -298,25 +301,43 @@ export function Compliance({ start = "" }: { start?: string }) {
 }
 
 export function Guests() {
-  const { bookings, setOpen } = useHq();
+  const { bookings, setOpen, open } = useHq();
   const [term, setTerm] = useState("");
   const names = [...new Set(bookings.filter(isSale).map(({ guest }) => guest))];
-  const rows = names
-    .map((name) => {
-      const stays = bookings
-        .filter((one) => one.guest === name && one.state === "active" && isSale(one))
-        .sort((a, b) => b.start - a.start);
-      return {
-        name,
-        stays,
-        latest: stays[0] ?? bookings.find((one) => one.guest === name)!,
-        spent: stays.filter(({ paid }) => paid).reduce((sum, one) => sum + totalOf(one), 0),
-      };
-    })
-    .filter(({ name }) => name.toLowerCase().includes(term.trim().toLowerCase()));
+  const all = names.map((name) => {
+    const stays = bookings
+      .filter((one) => one.guest === name && one.state === "active" && isSale(one))
+      .sort((a, b) => b.start - a.start);
+    return {
+      name,
+      stays,
+      latest: stays[0] ?? bookings.find((one) => one.guest === name)!,
+      spent: stays.filter(({ paid }) => paid).reduce((sum, one) => sum + totalOf(one), 0),
+      first: [...stays].sort((a, b) => a.start - b.start)[0] ?? bookings.find((one) => one.guest === name)!,
+    };
+  });
+  const rows = all.filter(({ name }) => name.toLowerCase().includes(term.trim().toLowerCase()));
+  const returning = all.filter(({ stays }) => stays.length > 1).length;
+  const refs = rows.map(({ latest }) => latest.ref);
   return (
     <div className="hq-stack">
-      <div className="toolbar">
+      <div className="stat-strip">
+        <div className="tile">
+          <small>Total guests</small>
+          <strong>{all.length}</strong>
+        </div>
+        <div className="tile">
+          <small>Returning</small>
+          <strong>{percent(returning / (all.length || 1))}</strong>
+          <span>{plural(returning, "guest")} with 2+ stays</span>
+        </div>
+        <div className="tile">
+          <small>Average rating given</small>
+          <strong>4.8</strong>
+          <span>From sample reviews</span>
+        </div>
+      </div>
+      <div className="toolbar filter-bar">
         <label className="search-box">
           <span className="sr-only">Search guests</span>
           <Icon name="search" size={16} />
@@ -334,7 +355,8 @@ export function Guests() {
         rows={rows}
         id={(row) => row.name}
         initialSort="name"
-        onOpen={(row) => setOpen({ ref: row.latest.ref })}
+        selected={rows.find(({ latest }) => latest.ref === open?.ref)?.name}
+        onOpen={(row) => setOpen({ ref: row.latest.ref, list: refs })}
         openLabel={(row) => `${row.name}, latest booking`}
         columns={[
           {
@@ -345,44 +367,51 @@ export function Guests() {
             cell: (row) => (
               <span className="with-avatar">
                 <Avatar name={row.name} />
-                <span>
-                  <strong>{row.name}</strong>
-                  <small>{row.latest.country}</small>
+                <span className="cell-two">
+                  <span>
+                    {row.name} <Flag code={row.latest.country} />
+                  </span>
+                  {row.stays.length > 1 ? (
+                    <span>
+                      <Chip tone="gold" icon="refresh">
+                        Returning ×{row.stays.length}
+                      </Chip>
+                    </span>
+                  ) : (
+                    <span>First stay</span>
+                  )}
                 </span>
               </span>
             ),
-          },
-          {
-            key: "stays",
-            label: "Stays",
-            end: true,
-            sort: (row) => row.stays.length,
-            text: (row) => row.stays.length,
-            cell: (row) => row.stays.length,
           },
           {
             key: "last",
             label: "Latest stay",
             sort: (row) => row.latest.start,
             text: (row) => fullDay(row.latest.start),
-            cell: (row) =>
-              `${shortDay(row.latest.start)} – ${shortDay(endOf(row.latest))}, ${unitById(row.latest.unit).code}`,
+            cell: (row) => (
+              <span className="cell-two">
+                <span>
+                  {shortDay(row.latest.start)} – {shortDay(endOf(row.latest))}
+                </span>
+                <span>{unitById(row.latest.unit).code}</span>
+              </span>
+            ),
+          },
+          {
+            key: "spent",
+            label: "Lifetime value",
+            end: true,
+            sort: (row) => row.spent,
+            text: (row) => row.spent,
+            cell: (row) => aed(row.spent),
           },
           {
             key: "channel",
-            label: "Found us on",
-            sort: (row) => row.latest.channel,
-            cell: (row) => <ChannelBadge channel={row.latest.channel} />,
-          },
-          {
-            key: "repeat",
-            label: "",
-            cell: (row) =>
-              row.stays.length > 1 && (
-                <Chip tone="info" icon="heart">
-                  {plural(row.stays.length, "stay")}
-                </Chip>
-              ),
+            label: "Source",
+            sort: (row) => row.first.channel,
+            text: (row) => row.first.channel,
+            cell: (row) => <ChannelBadge channel={row.first.channel} />,
           },
         ]}
       />

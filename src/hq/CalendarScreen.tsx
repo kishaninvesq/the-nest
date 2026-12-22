@@ -14,12 +14,12 @@ import {
 } from "./data";
 import { canOpen, useHq } from "./store";
 import { Legend, Timeline, type Move, type Pick } from "./Timeline";
-import { Choose, Switch } from "./ui";
+import { FilterChip, PageActions, Switch, Tabs } from "./ui";
 
 const zooms = {
-  "2 weeks": { days: 14, width: 64, step: 7 },
+  Week: { days: 7, width: 132, step: 7 },
+  "2 weeks": { days: 14, width: 72, step: 7 },
   Month: { days: 31, width: 44, step: 14 },
-  "3 months": { days: 90, width: 22, step: 30 },
 } as const;
 type Zoom = keyof typeof zooms;
 
@@ -31,7 +31,8 @@ export function CalendarScreen() {
   const [channel, setChannel] = useState<Channel | "">("");
   const [stage, setStage] = useState<Stage | "">("");
   const [prices, setPrices] = useState(false);
-  const [legend, setLegend] = useState(true);
+  const [legend, setLegend] = useState(false);
+  const [totals, setTotals] = useState(true);
   const [move, setMove] = useState<Move | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const { days, width, step } = zooms[zoom];
@@ -43,79 +44,80 @@ export function CalendarScreen() {
   };
   return (
     <div className="hq-stack">
-      <div className="toolbar">
-        <IconButton icon="left" label="Earlier" onClick={() => setFrom(from - step)} />
-        <Button variant="secondary" onClick={() => setFrom(-2)}>
-          Today
-        </Button>
-        <IconButton icon="right" label="Later" onClick={() => setFrom(from + step)} />
-        <strong role="status">
-          {shortDay(from)} – {shortDay(from + days - 1)} {day(from + days - 1).getFullYear()}
-        </strong>
-        <Choose
-          hidden
-          label="Zoom"
-          value={zoom}
-          options={Object.keys(zooms) as Zoom[]}
-          onChange={setZoom}
-        />
-        <Choose
-          hidden
-          label="Building"
-          value={building}
-          options={[{ value: "", label: "All buildings" }, ...buildings]}
-          onChange={setBuilding}
-        />
-        <Choose
-          hidden
-          label="Channel"
-          value={channel}
-          options={[
-            { value: "", label: "All channels" },
-            ...(Object.keys(channels) as Channel[]).map((value) => ({
-              value,
-              label: channels[value].label,
-            })),
-          ]}
-          onChange={setChannel}
-        />
-        <Choose
-          hidden
-          label="Status"
-          value={stage}
-          options={[
-            { value: "", label: "Any status" },
-            ...(Object.keys(stages) as Stage[])
-              .filter((one) => one !== "cancelled" && one !== "noshow")
-              .map((value) => ({ value, label: stages[value] })),
-          ]}
-          onChange={setStage}
-        />
-        {canOpen(role, "bookings") && (
-          <label className="switch-label">
-            <Switch label="Show prices" on={prices} onChange={setPrices} />
-            Prices
-          </label>
-        )}
-        <button
-          type="button"
-          className="hq-link"
-          aria-expanded={legend}
-          onClick={() => setLegend(!legend)}
-        >
-          Legend
-        </button>
-        {edits && (
+      {edits && (
+        <PageActions>
           <Button onClick={() => navigate("/hq/bookings/new")}>
             <Icon name="plus" size={16} />
             Add booking
           </Button>
-        )}
+        </PageActions>
+      )}
+      <div className="toolbar calendar-bar">
+        <div className="date-nav">
+          <IconButton icon="left" label="Earlier" onClick={() => setFrom(from - step)} />
+          <Button variant="secondary" onClick={() => setFrom(-2)}>
+            Today
+          </Button>
+          <IconButton icon="right" label="Later" onClick={() => setFrom(from + step)} />
+        </div>
+        <strong role="status" className="range-label">
+          {shortDay(from)} – {shortDay(from + days - 1)} {day(from + days - 1).getFullYear()}
+        </strong>
+        <Tabs label="Zoom" tabs={Object.keys(zooms) as Zoom[]} value={zoom} onChange={setZoom} />
+        <FilterChip
+          label="Building"
+          value={building}
+          options={buildings.map((name) => ({ value: name, label: name }))}
+          onChange={setBuilding}
+        />
+        <FilterChip
+          label="Channel"
+          value={channel}
+          options={(Object.keys(channels) as Channel[]).map((value) => ({
+            value,
+            label: channels[value].label,
+          }))}
+          onChange={setChannel}
+        />
+        <FilterChip
+          label="Status"
+          value={stage}
+          all="Any"
+          options={(Object.keys(stages) as Stage[])
+            .filter((one) => one !== "cancelled" && one !== "noshow")
+            .map((value) => ({ value, label: stages[value] }))}
+          onChange={setStage}
+        />
+        <span className="toolbar-end">
+          {canOpen(role, "bookings") && (
+            <label className="switch-label">
+              <Switch label="Show prices" on={prices} onChange={setPrices} />
+              Prices
+            </label>
+          )}
+          <label className="switch-label">
+            <Switch label="Show occupancy" on={totals} onChange={setTotals} />
+            Occupancy
+          </label>
+          <span className="legend-wrap">
+            <button
+              type="button"
+              className="hq-link"
+              aria-expanded={legend}
+              onClick={() => setLegend(!legend)}
+            >
+              Legend
+            </button>
+            {legend && (
+              <div className="legend-pop" onKeyDown={(event) => event.key === "Escape" && setLegend(false)}>
+                <Legend />
+              </div>
+            )}
+          </span>
+        </span>
       </div>
-      {legend && <Legend />}
       <Timeline
-        {...{ from, days, width, building, channel, stage, prices }}
-        totals
+        {...{ from, days, width, building, channel, stage, prices, totals }}
         onMove={edits ? setMove : undefined}
         onPick={edits ? setPick : undefined}
       />

@@ -37,7 +37,7 @@ import {
   type Studio,
 } from "./nest";
 import { Link, navigate } from "./router";
-import { CompactFooter, Footer, PreviewStrip } from "./site";
+import { CompactFooter, Footer } from "./site";
 import { useSite } from "./store";
 
 /** Header, main and footer for pages with the full navigation. */
@@ -53,7 +53,6 @@ export function BrowsePage({
 }) {
   return (
     <>
-      <PreviewStrip />
       <Header />
       <main id="main" tabIndex={-1} className={`journey ${className}`}>
         {children}
@@ -82,7 +81,6 @@ export function FocusedPage({
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      <PreviewStrip />
       <header className="focused-header">
         <div className="shell">
           <Wordmark

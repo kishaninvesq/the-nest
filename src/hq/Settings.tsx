@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Button, Icon } from "../nest";
+import { useState, type ReactNode } from "react";
+import { Button, Icon, type IconName } from "../nest";
 import { messages, tags } from "../templates";
-import { aed, percent, roles, team, terms, toConfirm, type LogEntry, type Role } from "./data";
+import { aed, percent, plural, roles, team, terms, toConfirm, type LogEntry, type Role } from "./data";
 import { access, useHq } from "./store";
 import { Avatar, Card, Chip, DataTable, Facts, Input, Switch, Tabs } from "./ui";
 
@@ -61,39 +61,102 @@ export function Settings() {
     "Payment failed": true,
     "Review received": false,
   });
-  const saved = () => showToast({ message: "Settings saved" });
+  const [dirty, setDirty] = useState<string[]>([]);
+  const [form, setForm] = useState(0);
+  const touch = (name: string) => setDirty((list) => (list.includes(name) ? list : [...list, name]));
+  const saved = () => {
+    showToast({ message: "Settings saved" });
+    setDirty([]);
+  };
+  const field = (name: string, value: string, extra: Record<string, string> = {}) => (id: string) => (
+    <input id={id} defaultValue={value} onChange={() => touch(name)} {...extra} />
+  );
   const log = audit.filter(({ who, what }) =>
     `${who} ${what}`.toLowerCase().includes(term.toLowerCase()),
   );
   return (
-    <div className="hq-stack">
-      <Tabs
-        label="Settings"
-        tabs={tabs}
-        value={tab}
-        onChange={setTab}
-        counts={{ "To confirm": toConfirm.length }}
-      />
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label="Settings sections">
+        <ul>
+          {tabs.map((one) => (
+            <li key={one}>
+              <button
+                type="button"
+                aria-current={one === tab ? "page" : undefined}
+                onClick={() => {
+                  if (dirty.length) setDirty([]);
+                  setTab(one);
+                }}
+              >
+                <Icon name={navIcons[one]} size={16} />
+                {one}
+                {one === "To confirm" && <span className="count">{toConfirm.length}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="settings-body hq-stack" key={`${tab}-${form}`}>
       {tab === "Company" && (
-        <Card title="Company">
-          <div className="form-grid">
-            <Input label="Legal name">
-              {(id) => <input id={id} defaultValue="THE NEST Vacation Homes Rental" />}
-            </Input>
-            <Input label="Legal name in Arabic">
-              {(id) => <input id={id} dir="rtl" placeholder="Client to supply" />}
-            </Input>
-            <Input label="DET permit number">
-              {(id) => <input id={id} defaultValue="4023647" />}
-            </Input>
-            <Input label="Address">
-              {(id) => <input id={id} defaultValue="JVC, Dubai, UAE" />}
-            </Input>
-          </div>
-          <Button variant="dark" onClick={saved}>
-            Save company details
-          </Button>
-        </Card>
+        <>
+          <SettingsCard title="Legal identity" note="Shown on invoices, owner statements and the website footer.">
+            <div className="form-grid">
+              <Input label="Legal name (English)">{field("name", "THE NEST Vacation Homes Rental")}</Input>
+              <Input label="Legal name (Arabic)">
+                {(id) => <input id={id} dir="rtl" placeholder="Client to supply" onChange={() => touch("arabic")} />}
+              </Input>
+              <Input label="DET licence number">{field("licence", "4023647")}</Input>
+              <Input label="Address">{field("address", "JVC, Dubai, UAE")}</Input>
+            </div>
+          </SettingsCard>
+          <SettingsCard title="Branding" note="Used in guest emails, the check-in guide and owner statements.">
+            <div className="brand-row">
+              <span className="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 40 40" fill="none" width="32" height="32">
+                  <path d="m20 2 18 18-18 18L2 20 20 2Z" />
+                  <path d="m9 22 11-11 11 11m-19 4 8-8 8 8m-11 3 3-3 3 3" />
+                </svg>
+              </span>
+              <div className="swatches" aria-label="Brand colours">
+                {[
+                  ["Gold", "#D4AE72"],
+                  ["Ink", "#1A1817"],
+                  ["Linen", "#F5F2EE"],
+                ].map(([name, hex]) => (
+                  <span key={name}>
+                    <i style={{ background: hex }} />
+                    {name} <small>{hex}</small>
+                  </span>
+                ))}
+              </div>
+              <Button variant="secondary" onClick={() => showToast({ message: "Logo upload opens once storage is connected" })}>
+                <Icon name="upload" size={16} />
+                Replace logo
+              </Button>
+            </div>
+          </SettingsCard>
+          <SettingsCard title="Contact details" note="Guests see these in every message and on the website.">
+            <div className="form-grid">
+              <Input label="WhatsApp">{field("whatsapp", "+971 50 000 0000", { inputMode: "tel" })}</Input>
+              <Input label="Email">{field("email", "stay@thenest.ae", { type: "email" })}</Input>
+            </div>
+          </SettingsCard>
+          <SettingsCard title="Licence document" note="DET holiday home licence. We remind you 30 days before it expires.">
+            <div className="licence-row">
+              <Icon name="document" size={20} />
+              <span className="cell-two">
+                <span>DET-licence-4023647.pdf</span>
+                <span>Sample file · expires 31 Mar 2027</span>
+              </span>
+              <Chip tone="success" icon="check">
+                Valid
+              </Chip>
+              <Button variant="secondary" onClick={() => showToast({ message: "Uploads open once storage is connected" })}>
+                Upload new
+              </Button>
+            </div>
+          </SettingsCard>
+        </>
       )}
       {tab === "Team & roles" && (
         <>
@@ -297,10 +360,70 @@ export function Settings() {
         </>
       )}
       {tab === "To confirm" && (
-        <Card title="Waiting on the client">
-          <Facts rows={toConfirm as [string, string][]} />
-        </Card>
+        <SettingsCard
+          title={`To confirm (${toConfirm.length})`}
+          note="Every value the build uses as a placeholder until the client confirms it."
+        >
+          <ul className="confirm-list">
+            {(toConfirm as [string, string][]).map(([what, value]) => (
+              <li key={what}>
+                <span className="cell-two">
+                  <span>{what}</span>
+                  <span>{value}</span>
+                </span>
+                <span className="turnover-who">
+                  <Avatar name="Client" size={24} />
+                  Client
+                </span>
+                <Chip tone="warning" icon="clock">
+                  Waiting
+                </Chip>
+              </li>
+            ))}
+          </ul>
+        </SettingsCard>
+      )}
+      </div>
+      {dirty.length > 0 && (
+        <div className="save-bar" role="region" aria-label="Unsaved changes">
+          <p role="status">{plural(dirty.length, "unsaved change")}</p>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setDirty([]);
+              setForm(form + 1);
+            }}
+          >
+            Discard
+          </Button>
+          <Button onClick={saved}>Save changes</Button>
+        </div>
       )}
     </div>
   );
 }
+
+function SettingsCard({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="card settings-card">
+      <header>
+        <div>
+          <h2>{title}</h2>
+          {note && <p className="card-note">{note}</p>}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+const navIcons: Record<(typeof tabs)[number], IconName> = {
+  Company: "building",
+  "Team & roles": "users",
+  "Fees & policies": "tag",
+  Messages: "chat",
+  Alerts: "bell",
+  Integrations: "link",
+  Security: "lock",
+  "Audit log": "list",
+  "To confirm": "check",
+};

@@ -25,7 +25,7 @@ import {
 } from "./data";
 import { useHq } from "./store";
 import { Kpi } from "./Today";
-import { Card, Chip, Choose, Confirm, DataTable, Empty, Facts, Tabs } from "./ui";
+import { Card, ChannelMark, Chip, Choose, Confirm, DataTable, Empty, Facts, PageActions, Tabs } from "./ui";
 import { Dialog } from "../controls";
 
 const tabs = ["Transactions", "Refunds", "Deposit holds", "Channel payouts"] as const;
@@ -36,7 +36,10 @@ export function Payments() {
   const { bookings, setOpen, update, showToast } = useHq();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Transactions");
   const [releasing, setReleasing] = useState(false);
-  const all = transactionsOf(bookings);
+  // Holds and releases aren't money moving, so they're kept out of transactions.
+  const all = transactionsOf(bookings).filter(
+    ({ type }) => type === "Charge" || type === "Refund" || type === "Capture",
+  );
   const from = monthStart(0);
   const month = all.filter(({ on }) => on >= from);
   const sum = (list: Transaction[]) => list.reduce((total, { amount }) => total + amount, 0);
@@ -68,16 +71,32 @@ export function Payments() {
     {
       key: "ref",
       label: "Booking",
-      cell: (one: Transaction) => <span className="mono">{one.ref}</span>,
-      sort: (one: Transaction) => one.ref,
-      text: (one: Transaction) => one.ref,
+      cell: (one: Transaction) => (
+        <span className="cell-two">
+          <span>{one.guest}</span>
+          <span className="mono">{one.ref}</span>
+        </span>
+      ),
+      sort: (one: Transaction) => one.guest,
+      text: (one: Transaction) => `${one.ref} ${one.guest}`,
     },
     {
-      key: "guest",
-      label: "Guest",
-      cell: (one: Transaction) => one.guest,
-      sort: (one: Transaction) => one.guest,
-      text: (one: Transaction) => one.guest,
+      key: "by",
+      label: "Collected by",
+      cell: (one: Transaction) =>
+        one.gateway === "Channel" ? (
+          <span className="channel-badge">
+            <ChannelMark channel={one.method === "Airbnb" ? "airbnb" : "booking"} />
+            {one.method}
+          </span>
+        ) : (
+          <span className="channel-badge">
+            <ChannelMark channel="direct" />
+            The Nest card gateway
+          </span>
+        ),
+      sort: (one: Transaction) => one.gateway + one.method,
+      text: (one: Transaction) => (one.gateway === "Channel" ? one.method : "The Nest card gateway"),
     },
     {
       key: "type",
@@ -89,13 +108,9 @@ export function Payments() {
     {
       key: "method",
       label: "Method",
-      cell: (one: Transaction) => (
-        <span>
-          <strong>{one.method}</strong>
-          <small>{one.gateway}</small>
-        </span>
-      ),
-      text: (one: Transaction) => one.method,
+      cell: (one: Transaction) =>
+        one.gateway === "Channel" ? <small>Paid to the channel</small> : one.method,
+      text: (one: Transaction) => (one.gateway === "Channel" ? "Paid to the channel" : one.method),
     },
     {
       key: "amount",
@@ -128,9 +143,9 @@ export function Payments() {
           note="Next 7 days, after channel fees"
         />
         <Kpi
-          label="Deposits held"
+          label="Deposit holds (not charged)"
           value={aed(held.length * terms.deposit)}
-          note={plural(held.length, "hold")}
+          note={`${plural(held.length, "hold")} · ${dueToday.length} release today`}
         />
       </div>
       <Tabs
@@ -155,48 +170,105 @@ export function Payments() {
         />
       )}
       {tab === "Deposit holds" && (
-        <Card
-          title="Holds by release date"
-          action={
-            <Button variant="dark" disabled={!dueToday.length} onClick={() => setReleasing(true)}>
-              Release all due today{dueToday.length ? ` (${dueToday.length})` : ""}
-            </Button>
-          }
-        >
-          {held.length ? (
-            <ul className="recent-list">
-              {held.map((one) => {
-                const release = endOf(one) + terms.releaseDays;
-                return (
-                  <li key={one.ref}>
-                    <button
-                      type="button"
-                      onClick={() => setOpen({ ref: one.ref, tab: "Payments" })}
-                    >
-                      <strong>{one.guest}</strong>
-                      <span>
-                        {unitById(one.unit).code}, checkout {shortDay(endOf(one))}
-                      </span>
-                    </button>
-                    <span className="end">{aed2(terms.deposit)}</span>
-                    <Chip tone={release <= 1 ? "warning" : "info"} icon="clock">
-                      {release <= 0
-                        ? "Release due today"
-                        : release === 1
-                          ? "Releases tomorrow"
-                          : `Releases ${weekday(release)} ${shortDay(release)}`}
-                    </Chip>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <Empty title="No deposits are held right now." />
-          )}
-          {soon.length > 0 && (
-            <p className="card-note">{plural(soon.length, "hold")} will be due tomorrow.</p>
-          )}
-        </Card>
+        <>
+          <p className="inline-note tone-info">
+            <Icon name="lock" size={16} />
+            A hold reserves {aed(terms.deposit)} on the guest’s card without charging it. Releasing it
+            moves no money, so holds never appear as transactions.
+          </p>
+          <div className="board hold-board">
+            {[
+              {
+                name: "Held",
+                list: held.filter((one) => endOf(one) + terms.releaseDays > 1),
+                empty: "No holds waiting.",
+              },
+              {
+                name: "Release due",
+                list: held.filter((one) => endOf(one) + terms.releaseDays <= 1),
+                empty: "Nothing to release today.",
+              },
+              {
+                name: "Released or captured",
+                list: bookings
+                  .filter(({ deposit }) => deposit === "released" || deposit === "partly")
+                  .sort((a, b) => endOf(b) - endOf(a))
+                  .slice(0, 8),
+                empty: "None yet.",
+              },
+            ].map(({ name, list, empty }) => (
+              <section key={name} aria-label={`${name}, ${list.length}`}>
+                <header>
+                  <h2>{name}</h2>
+                  <span className="count">{list.length}</span>
+                  {name === "Release due" && dueToday.length > 0 && (
+                    <Button variant="secondary" className="board-action" onClick={() => setReleasing(true)}>
+                      Release all due today ({dueToday.length})
+                    </Button>
+                  )}
+                </header>
+                {list.length ? (
+                  <ul>
+                    {list.map((one) => {
+                      const release = endOf(one) + terms.releaseDays;
+                      return (
+                        <li key={one.ref} className="board-card">
+                          <button
+                            type="button"
+                            className="board-open"
+                            onClick={() => setOpen({ ref: one.ref, list: list.map(({ ref }) => ref) })}
+                          >
+                            <strong>{one.guest}</strong>
+                            <small>
+                              {unitById(one.unit).code} · checkout {shortDay(endOf(one))}
+                            </small>
+                          </button>
+                          <p className="lead-value">
+                            {one.deposit === "partly" ? `${aed(one.captured ?? 0)} captured` : aed(terms.deposit)}
+                          </p>
+                          <footer>
+                            {one.deposit === "held" ? (
+                              <>
+                                <Chip tone={release <= 1 ? "warning" : "info"} icon="clock">
+                                  {release <= 0
+                                    ? "Due today"
+                                    : release === 1
+                                      ? "Due tomorrow"
+                                      : `Due ${weekday(release)} ${shortDay(release)}`}
+                                </Chip>
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => {
+                                    update(one.ref, { deposit: "released" }, "Released the deposit hold");
+                                    showToast({
+                                      message: `Deposit hold released for ${one.guest}`,
+                                      action: {
+                                        label: "Undo",
+                                        run: () => update(one.ref, { deposit: "held" }, "Undid the release"),
+                                      },
+                                    });
+                                  }}
+                                >
+                                  Release now
+                                </Button>
+                              </>
+                            ) : (
+                              <Chip tone={one.deposit === "partly" ? "warning" : "success"} icon="check">
+                                {one.deposit === "partly" ? "Rest released" : "Released"}
+                              </Chip>
+                            )}
+                          </footer>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="board-empty">{empty}</p>
+                )}
+              </section>
+            ))}
+          </div>
+        </>
       )}
       {tab === "Channel payouts" && (
         <DataTable<Booking>
@@ -238,7 +310,7 @@ export function Payments() {
       {releasing && (
         <Confirm
           title={`Release ${plural(dueToday.length, "deposit")}?`}
-          action="Release deposits"
+          action={`Release ${plural(dueToday.length, "deposit hold")}`}
           onClose={() => setReleasing(false)}
           onConfirm={() => {
             dueToday.forEach((one) =>
@@ -423,12 +495,30 @@ export function Owners({ id }: { id?: string }) {
           }))}
           onChange={setBack}
         />
-        <p className="card-note">
-          {rows.filter(({ step }) => step !== "Draft").length} of {rows.length} approved
-        </p>
-        <Button disabled={!ready.length} onClick={() => setPaying("check")}>
-          Run payouts{ready.length ? ` (${ready.length})` : ""}
-        </Button>
+        <div className="approval-progress">
+          <span>
+            {rows.filter(({ step }) => step !== "Draft").length} of {rows.length} approved
+          </span>
+          <i aria-hidden="true">
+            <b style={{ width: `${(rows.filter(({ step }) => step !== "Draft").length / rows.length) * 100}%` }} />
+          </i>
+        </div>
+        <PageActions>
+          <span className="why-disabled">
+            <Button
+              disabled={!ready.length}
+              aria-describedby="payout-why"
+              onClick={() => setPaying("check")}
+            >
+              {ready.length ? `Run ${plural(ready.length, "payout")} (${aed(total)})` : "Run payouts"}
+            </Button>
+            {!ready.length && (
+              <small id="payout-why">
+                Approve and send {plural(rows.length, "statement")} first
+              </small>
+            )}
+          </span>
+        </PageActions>
       </div>
       <DataTable<(typeof rows)[number]>
         caption="Owner statements"

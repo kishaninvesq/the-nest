@@ -279,7 +279,7 @@
 .hq-sidebar.is-small {
   width: 72px;
 }
-.is-small :is(.hq-brand > svg, .hq-brand > span, .hq-nav p, li a > span:not(.count)) {
+.is-small :is(.hq-brand > svg, .hq-brand > span, .hq-nav p, .hq-nav-group, li a > span:not(.count)) {
   display: none;
 }
 .is-small .hq-brand {

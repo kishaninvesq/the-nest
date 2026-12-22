@@ -73,6 +73,18 @@ const rules = [
   ],
 ];
 
+/** The frames of the Stays menu: name, address and the width to show it at. */
+const staysFrames: [string, string, number][] = [
+  ["Closed", "/", 1440],
+  ["Open", "/?state=menu-live", 1440],
+  ["Hovering Stonehenge II", "/?state=menu-stonehenge", 1440],
+  ["Keyboard focus on a card", "/?state=menu-focus", 1440],
+  ["No live data", "/?state=menu", 1440],
+  ["1280", "/?state=menu-live", 1280],
+  ["Below 1280", "/?state=menu-live", 1180],
+  ["Tablet 768", "/?state=menu-live", 768],
+  ["Mobile accordion", "/?state=menu-mobile", 402],
+];
 const bookSunlit = `/book/${slugOf(studios[0])}`;
 const otherPages: [string, [string, string][]][] = [
   [
@@ -220,6 +232,8 @@ export function DesignSpec() {
   const { setConsent, setCookiesOpen, setSignInOpen } = useSite();
   const [dir, setDir] = useState<"ltr" | "rtl">("ltr");
   const [width, setWidth] = useState(402);
+  const [frame, setFrame] = useState(1);
+  const [frameName, framePath, frameWidth] = staysFrames[frame];
   const [owner, setOwner] = useState<null | "form" | "error" | "loading" | "success">(null);
   const [dateOpen, setDateOpen] = useState(false);
   const [building, setBuilding] = useState<BuildingFilter>(buildings[0]);
@@ -273,6 +287,37 @@ export function DesignSpec() {
             width={width}
             src={dir === "rtl" ? "./?direction=rtl" : "./"}
             title={`${width} pixel ${dir.toUpperCase()} landing page preview`}
+            loading="lazy"
+          />
+        </div>
+      </section>
+      <section className="spec-section" id="stays-menu">
+        <h2>Stays menu</h2>
+        <p>
+          Every frame is the working menu, so you can hover, tab and press Escape in it. The number
+          of studios free tonight is an example. It stays hidden on the site until live
+          availability is connected.
+        </p>
+        <div className="spec-components">
+          {staysFrames.map(([name], index) => (
+            <Button
+              key={name}
+              className="btn-md"
+              variant={frame === index ? "dark" : "secondary"}
+              aria-pressed={frame === index}
+              onClick={() => setFrame(index)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        <div className="spec-overflow">
+          <iframe
+            key={frameName}
+            className="spec-frame"
+            width={frameWidth}
+            src={`.${framePath}${dir === "rtl" ? `${framePath.includes("?") ? "&" : "?"}direction=rtl` : ""}`}
+            title={`Stays menu: ${frameName}`}
             loading="lazy"
           />
         </div>

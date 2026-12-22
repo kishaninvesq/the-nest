@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   count,
   guestSummary,
@@ -129,6 +129,13 @@ export default function Stays() {
   const [sheet, setSheet] = useState<"" | "search" | "map">("");
   const heading = useRef<HTMLHeadingElement>(null);
   const stay = isStay(range) ? range : null;
+  // "View all on map" in the Stays menu. On small screens the map opens as a sheet.
+  const wantsMap = new URLSearchParams(window.location.search).has("map");
+  useEffect(() => {
+    if (!wantsMap) return;
+    setMapShown(true);
+    if (window.matchMedia("(max-width: 1050px)").matches) setSheet("map");
+  }, [wantsMap]);
 
   const setBuilding = (value: string) =>
     navigate(value === buildings[0] ? "/stays" : `/stays?building=${encodeURIComponent(value)}`, {

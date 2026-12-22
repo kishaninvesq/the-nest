@@ -101,7 +101,7 @@ export function Button({
   className = "",
   variant = "primary",
   ...props
-}: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "ghost" | "dark" }) {
+}: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "ghost" | "dark" | "danger" }) {
   return <button className={`btn btn-${variant} ${className}`} type="button" {...props} />;
 }
 export function LinkButton({

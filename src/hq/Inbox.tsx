@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Icon } from "../nest";
 import { endOf, fullDay, isSale, savedReplies, unitById } from "./data";
 import { useHq } from "./store";
-import { Avatar, Chip, Facts, IdChip, PaidChip, StageChip } from "./ui";
+import { Avatar, Chip, Facts, ReadinessMeter, StageChip } from "./ui";
 
 const via = {
   whatsapp: ["WhatsApp", "whatsapp"],
@@ -12,7 +12,7 @@ const via = {
 } as const;
 
 export function Inbox() {
-  const { threads, readThread, say, bookings, setOpen, remind, showToast, update } = useHq();
+  const { threads, readThread, say, bookings, setOpen, remind, showToast, update, tasks } = useHq();
   const [current, setCurrent] = useState(threads[0].id);
   const [text, setText] = useState("");
   const [note, setNote] = useState(false);
@@ -32,8 +32,10 @@ export function Inbox() {
   return (
     <div className="inbox">
       <ul className="inbox-list" aria-label="Conversations">
-        {threads.map((one) => {
+        {threads.map((one, index) => {
           const last = one.messages.at(-1);
+          // Sample waiting times. A reply is due within 15 minutes, after that the chip turns amber.
+          const waiting = one.unread && last?.from === "guest" ? 12 + index * 34 : 0;
           return (
             <li key={one.id}>
               <button
@@ -47,7 +49,12 @@ export function Inbox() {
               >
                 <Avatar name={one.ref} />
                 <span>
-                  <strong>{one.ref}</strong>
+                  <strong>
+                    {one.ref}
+                    {waiting > 0 && (
+                      <em className={`sla ${waiting > 15 ? "is-late" : ""}`}>Waiting {waiting} m</em>
+                    )}
+                  </strong>
                   <small>{last?.text}</small>
                 </span>
                 <span>
@@ -134,8 +141,7 @@ export function Inbox() {
             <h2>{unitById(booking.unit).code}</h2>
             <p className="chips">
               <StageChip booking={booking} />
-              <PaidChip booking={booking} />
-              <IdChip booking={booking} />
+              <ReadinessMeter booking={booking} tasks={tasks} />
             </p>
             <Facts
               rows={[
@@ -145,7 +151,7 @@ export function Inbox() {
                 ["Nights", booking.nights],
               ]}
             />
-            <Button variant="dark" onClick={() => setOpen({ ref: booking.ref })}>
+            <Button variant="secondary" onClick={() => setOpen({ ref: booking.ref })}>
               Open booking
             </Button>
             {booking.id === "missing" && (

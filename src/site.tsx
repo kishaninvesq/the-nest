@@ -192,11 +192,6 @@ export function CompactFooter() {
   );
 }
 
-/** Says plainly that the journey runs on sample data. Remove it at launch. */
-export function PreviewStrip() {
-  return <p className="preview-strip">Preview with sample data. No payment is taken.</p>;
-}
-
 const infoCopy: Record<string, string> = {
   "House Rules & Check-In": `Check-in is ${stayRules.checkInFrom}–${stayRules.checkInUntil} and checkout is by ${stayRules.checkOutBy}. Studios sleep two. No parties, events or smoking. Every guest uploads a passport or Emirates ID before arrival, and your self check-in guide comes on WhatsApp.`,
   "Privacy Policy":
