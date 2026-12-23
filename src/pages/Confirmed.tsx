@@ -4,6 +4,7 @@ import {
   bookingStay,
   cancellationLine,
   count,
+  directions,
   fees,
   fromKey,
   fullDate,
@@ -20,9 +21,6 @@ import { Button, Icon, IconButton, Kicker, LinkButton, price, SmallSeal } from "
 import { Link, navigate } from "../router";
 import { useSite } from "../store";
 import { MissingBooking } from "./ManageBooking";
-
-const directions = (building: string) =>
-  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${building}, Jumeirah Village Circle, Dubai`)}`;
 
 export default function Confirmed({ reference }: { reference: string }) {
   const { findBooking, currency, setManaging } = useSite();

@@ -1,23 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { guestHelp, ownerHelp } from "../content";
+import { useEffect, useState } from "react";
+import { guestHelp, ownerHelp, searchHelp } from "../content";
 import { BrowsePage } from "../journey";
 import { Icon, LinkButton, whatsapp, type IconName } from "../nest";
 import { Link, navigate, scrollToHash, useHash } from "../router";
-import { Accordion, type Question } from "../ui";
+import { Accordion } from "../ui";
 
 const ownerIds = Object.values(ownerHelp)
   .flat()
   .map(({ id }) => id);
-const everything = [...Object.values(guestHelp), ...Object.values(ownerHelp)].flat();
-
-/** The words of an answer, including any inside links, so search can look through them. */
-function words(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(words).join(" ");
-  if (node && typeof node === "object" && "props" in node)
-    return words((node.props as { children?: ReactNode }).children);
-  return "";
-}
 
 export default function Help() {
   const hash = useHash();
@@ -29,13 +19,8 @@ export default function Help() {
     if (hash === "owners" || ownerIds.includes(hash)) setSide("Owners");
     setTimeout(scrollToHash);
   }, [hash]);
-  const wanted = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found: Question[] = wanted.length
-    ? everything.filter(({ question, answer }) => {
-        const text = `${question} ${words(answer)}`.toLowerCase();
-        return wanted.every((word) => text.includes(word));
-      })
-    : [];
+  const wanted = term.trim();
+  const found = searchHelp(term);
   const open = (id: string) => {
     setTerm("");
     navigate(`/help#${id}`);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   cancellation,
   count,
+  driveTimes,
   emptyRange,
   guestSummary,
   isFree,
@@ -65,12 +66,6 @@ const allAmenities: Record<string, string[]> = {
   Safety: ["Smoke alarm", "Fire extinguisher", "First aid kit"],
 };
 const notIncluded = ["Iron", "Oven"];
-const driveTimes = [
-  ["Dubai Marina", 15],
-  ["Mall of the Emirates", 15],
-  ["Downtown Dubai", 25],
-  ["DXB Airport", 35],
-];
 const scores = [
   ["Cleanliness", 4.9],
   ["Location", 4.7],

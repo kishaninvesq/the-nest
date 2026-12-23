@@ -61,6 +61,17 @@ export const extras = [
   },
 ];
 
+/** Opens directions to a building in Google Maps. */
+export const directions = (building: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${building}, Jumeirah Village Circle, Dubai`)}`;
+
+export const driveTimes: [string, number][] = [
+  ["Dubai Marina", 15],
+  ["Mall of the Emirates", 15],
+  ["Downtown Dubai", 25],
+  ["DXB Airport", 35],
+];
+
 /* Dates */
 export type DateRange = { start: Date | null; end: Date | null };
 export type Stay = { start: Date; end: Date };

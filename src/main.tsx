@@ -5,6 +5,7 @@ import './index.css'
 import './journey.css'
 import './pages.css'
 import './staysMenu.css'
+import './contact.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

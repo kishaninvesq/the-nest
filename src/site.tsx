@@ -27,6 +27,7 @@ const pages: Record<string, string> = {
   "Owner Portal Login": "/owner-login",
   "Landlord FAQs": "/list-your-property#faq",
   "About Us": "/about",
+  "Contact Us": "/contact",
   "Blog & Dubai Guides": "/blog",
   "Terms & Conditions": "/terms",
   "Privacy Policy": "/privacy",
@@ -49,6 +50,7 @@ const footerGroups = {
   ],
   Company: [
     "About Us",
+    "Contact Us",
     "Blog & Dubai Guides",
     "Terms & Conditions",
     "Privacy Policy",

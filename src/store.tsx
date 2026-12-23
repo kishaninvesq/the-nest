@@ -16,7 +16,7 @@ import type { Currency, Studio } from "./nest";
 import { navigate } from "./router";
 
 /** Survives a reload. Session values go when the tab closes, local ones stay on the device. */
-function useSaved<T>(name: string, initial: T, where: "session" | "local" = "session") {
+export function useSaved<T>(name: string, initial: T, where: "session" | "local" = "session") {
   const key = `nest:${name}`;
   const read = () => (where === "local" ? localStorage : sessionStorage);
   const [value, setValue] = useState<T>(() => {

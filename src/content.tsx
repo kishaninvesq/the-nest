@@ -199,6 +199,72 @@ export const landlordQuestions: Question[] = [
   q("who-pays", "Who pays the service charge and utilities?", <Supply />),
 ];
 
+/** The words of an answer, including any inside links, so search can look through them. */
+function words(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(words).join(" ");
+  if (node && typeof node === "object" && "props" in node)
+    return words((node.props as { children?: ReactNode }).children);
+  return "";
+}
+const everything = [...Object.values(guestHelp), ...Object.values(ownerHelp)].flat();
+/** Every help answer that contains all the words typed. */
+export function searchHelp(term: string, pool = everything) {
+  const wanted = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!wanted.length) return [];
+  return pool.filter(({ question, answer }) => {
+    const text = `${question} ${words(answer)}`.toLowerCase();
+    return wanted.every((word) => text.includes(word));
+  });
+}
+/** False while part of the answer is still waiting for the client. */
+function isAnswered(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.every(isAnswered);
+  if (!node || typeof node !== "object" || !("props" in node)) return true;
+  return node.type !== Supply && isAnswered((node.props as { children?: ReactNode }).children);
+}
+const pick = (...ids: string[]) => ids.map((id) => everything.find((one) => one.id === id)!);
+
+/** The answers people ask for most, on the Contact page. */
+export const topAnswers: Question[] = [
+  q(
+    "contact-times",
+    "What time is check-in and checkout?",
+    `Check in from ${stayRules.checkInFrom} and check out by ${stayRules.checkOutBy}. You can add early check-in or late checkout when you book.`,
+  ),
+  q(
+    "contact-entry",
+    "How do I get into the building?",
+    `Your ID is registered with the building before you arrive. On the day, at ${stayRules.guideSentAt}, we send a check-in guide on WhatsApp that explains the way in, step by step.`,
+  ),
+  ...pick("change-dates", "why-id"),
+  q(
+    "contact-parking",
+    "Is there parking?",
+    "Both buildings have covered parking. Send us your plate number before you arrive and we’ll explain how to get a space.",
+  ),
+  q(
+    "contact-listing",
+    "How do I list my apartment with The Nest?",
+    <>
+      Send us a few details on the{" "}
+      <Link to="/list-your-property#estimate">list your property</Link> page. We reply with an
+      income estimate within one working day.
+    </>,
+  ),
+];
+/** What the Contact page searches: every finished answer, and nothing with a gap in it. */
+export const readyAnswers = [
+  ...everything.filter(({ answer }) => isAnswered(answer)),
+  ...topAnswers.filter(({ id }) => id === "contact-parking"),
+];
+export const answerTopics: Record<string, Question[]> = {
+  Booking: pick("how-to-book", "minimum-stay", "change-dates", "cancel"),
+  "Check-in": pick("check-in-time", "late-arrival", "why-id", "id-deadline", "wifi"),
+  Payments: pick("whats-in-the-price", "deposit", "refunds"),
+  Owners: pick("estimate", "which-areas", "owner-permit"),
+};
+
 /* Buildings */
 export type Building = {
   name: string;

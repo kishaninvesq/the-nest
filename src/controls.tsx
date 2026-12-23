@@ -359,7 +359,7 @@ export function Header() {
         >
           <div className="mobile-menu-links">
             <StaysAccordion onPick={() => setMobile(false)} />
-            {[...navPages, [savedLabel, "/saved"], ["Help center", "/help"]].map(([label, to]) => (
+            {[...navPages, [savedLabel, "/saved"], ["Help center", "/help"], ["Contact us", "/contact"]].map(([label, to]) => (
               <Link key={to} to={to} onClick={() => setMobile(false)}>
                 {label}
                 <Icon name="arrow" />

@@ -4,6 +4,7 @@ import { journeyToConfirm, oneAdult, slugOf, type DateRange } from "./booking";
 import { HoldChip, Notice, PolicyBox, PriceBreakdown, StatusBadge } from "./journey";
 import { Link } from "./router";
 import { useSite } from "./store";
+import { contactToConfirm } from "./contact";
 import { pagesToConfirm } from "./content";
 import { ConciergeStrip, Ledger, PropertyCard, RatingRow, TonightChip } from "./sections";
 import {
@@ -119,6 +120,54 @@ const otherPages: [string, [string, string][]][] = [
       ["One question open", "/help#parking"],
       ["House rules", "/house-rules"],
       ["Cancellation policy", "/cancellation-policy"],
+    ],
+  ],
+  [
+    "Contact",
+    [
+      ["Page", "/contact"],
+      ["Desk open", "/contact?state=open"],
+      ["After hours", "/contact?state=closed"],
+      ["With a team (sample)", "/contact?state=team"],
+    ],
+  ],
+  [
+    "Contact: staying now",
+    [
+      ["Panel", "/contact?topic=now#help"],
+      ["One fix open", "/contact?topic=now&fix=door#help"],
+    ],
+  ],
+  [
+    "Contact: planning a stay",
+    [
+      ["Empty", "/contact?topic=stay#help"],
+      ["Filled", "/contact?topic=stay&state=filled#help"],
+      ["Errors", "/contact?topic=stay&state=errors#help"],
+      ["Didn’t send", "/contact?topic=stay&state=offline#help"],
+      ["Sent", "/contact?topic=stay&state=sent#help"],
+      ["Standard form", "/contact?topic=stay&form=standard#help"],
+      ["Phone, step 1", "/contact?topic=stay&step=1#help"],
+      ["Phone, step 5", "/contact?topic=stay&state=filled&step=5#help"],
+    ],
+  ],
+  [
+    "Contact: owners",
+    [
+      ["Panel", "/contact?topic=owner#help"],
+      ["With an owner lead (sample)", "/contact?topic=owner&state=team#help"],
+      ["Booking a call", "/contact?topic=owner&state=call#help"],
+      ["Sent", "/contact?topic=owner&state=sent#help"],
+    ],
+  ],
+  [
+    "Contact: general form",
+    [
+      ["Empty", "/contact#write"],
+      ["Filled", "/contact?topic=write&state=filled#write"],
+      ["Errors", "/contact?topic=write&state=errors#write"],
+      ["Didn’t send", "/contact?topic=write&state=offline#write"],
+      ["Sent", "/contact?topic=write&state=sent#write"],
     ],
   ],
   [
@@ -569,7 +618,7 @@ export function DesignSpec() {
         <h2>For client confirmation</h2>
         <p>Every number, claim and coordinate on the page that needs sign-off before launch.</p>
         <dl className="spec-rules">
-          {[...toConfirm, ...journeyToConfirm, ...pagesToConfirm].map(([name, detail]) => (
+          {[...toConfirm, ...journeyToConfirm, ...pagesToConfirm, ...contactToConfirm].map(([name, detail]) => (
             <div key={name}>
               <dt>{name}</dt>
               <dd>{detail}</dd>

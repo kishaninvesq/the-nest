@@ -92,6 +92,11 @@ export function Inbox() {
           <Chip tone="neutral" icon={via[thread.via][1]}>
             {via[thread.via][0]}
           </Chip>
+          {thread.topic && (
+            <Chip tone="info" icon="globe">
+              {thread.topic}
+            </Chip>
+          )}
           <span>Assigned to {thread.who}</span>
           <Button
             variant="secondary"

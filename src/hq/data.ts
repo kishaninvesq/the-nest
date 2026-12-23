@@ -734,6 +734,8 @@ export type Thread = {
   via: "whatsapp" | "email" | "airbnb" | "booking";
   unread: boolean;
   who: string;
+  /** What a message from the website’s contact form is about. */
+  topic?: string;
   /** Closed by the team. A new message from the guest opens it again. */
   done?: boolean;
   messages: Message[];

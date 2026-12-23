@@ -6,6 +6,7 @@ import { BlogArticle, BlogIndex } from "./pages/Blog";
 import BuildingPage from "./pages/BuildingPage";
 import CheckIn from "./pages/CheckIn";
 import Checkout from "./pages/Checkout";
+import Contact from "./pages/Contact";
 import Confirmed from "./pages/Confirmed";
 import Landing from "./pages/Landing";
 import Help from "./pages/Help";
@@ -36,6 +37,7 @@ const simple: Record<string, [string, () => JSX.Element]> = {
   "/help": ["Help center", () => <Help />],
   "/house-rules": ["House rules & check-in", () => <HouseRules />],
   "/cancellation-policy": ["Cancellation policy", () => <CancellationPolicy />],
+  "/contact": ["Contact The Nest | Holiday Homes in JVC, Dubai", () => <Contact />],
   "/about": ["About us", () => <About />],
   "/terms": ["Terms & conditions", () => <Legal key="terms" page="terms" />],
   "/privacy": ["Privacy policy", () => <Legal key="privacy" page="privacy" />],
@@ -96,7 +98,8 @@ export default function App() {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [rtl]);
   useEffect(() => {
-    document.title = `The Nest | ${title}`;
+    // A title with its own bar already names the brand.
+    document.title = title.includes(" | ") ? title : `The Nest | ${title}`;
   }, [title]);
   // Moving between pages puts keyboard and screen reader users at the top of the new one.
   useEffect(() => {

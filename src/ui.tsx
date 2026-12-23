@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Dialog } from "./controls";
-import { Button, Icon } from "./nest";
+import { Button, Icon, IconButton } from "./nest";
 import { Link, useHash } from "./router";
 import { useSite } from "./store";
 
@@ -73,19 +73,75 @@ export function Segmented<T extends string>({
   );
 }
 
+/** Copies with the older command where the clipboard isn’t available, such as on plain http. */
+function copyByHand(value: string) {
+  const box = document.createElement("textarea");
+  box.value = value;
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  const focused = document.activeElement as HTMLElement | null;
+  document.body.append(box);
+  box.select();
+  const worked = document.execCommand("copy");
+  box.remove();
+  focused?.focus();
+  return worked;
+}
+/** An icon button that turns into a check for 2 seconds, and says so to screen readers. */
+export function CopyButton({
+  value,
+  label,
+  announce,
+}: {
+  value: string;
+  label: string;
+  announce: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      setCopied(copyByHand(value));
+    }
+  }
+  return (
+    <>
+      <IconButton
+        icon={copied ? "check" : "copy"}
+        label={label}
+        title={label}
+        onClick={() => void copy()}
+      />
+      <span className="sr-only" role="status">
+        {copied ? announce : ""}
+      </span>
+    </>
+  );
+}
+
 export type Question = { id: string; question: string; answer: ReactNode };
 /** Each question is a heading with a button. A link ending in its id opens it. */
 export function Accordion({
   items,
   level = 3,
   feedback = false,
+  startOpen = false,
 }: {
   items: Question[];
   level?: 3 | 4;
   feedback?: boolean;
+  /** Opens the first question. */
+  startOpen?: boolean;
 }) {
   const hash = useHash();
-  const [open, setOpen] = useState<string[]>([]);
+  const [open, setOpen] = useState<string[]>(startOpen ? items.slice(0, 1).map(({ id }) => id) : []);
   const [rated, setRated] = useState<string[]>([]);
   const Heading = `h${level}` as "h3" | "h4";
   useEffect(() => {

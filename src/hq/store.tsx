@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { siteMessages, topicNames, type SiteMessage } from "../contact";
 import { navigate } from "../router";
 import type { Toast } from "../store";
 import {
@@ -23,6 +24,7 @@ import {
   type Review,
   type Role,
   type Task,
+  type Thread,
 } from "./data";
 
 /** Which parts of the admin each role can open. Anything missing is hidden, not greyed out. */
@@ -72,6 +74,54 @@ function usePreference<T extends string>(name: string, initial: T) {
   return [value, setValue] as const;
 }
 
+/* The website’s contact form. Owners become leads and everyone else a conversation. */
+const reach = ({ email, phone }: SiteMessage) => [phone, email].filter(Boolean).join(" · ");
+const asText = ({ details, message }: SiteMessage) =>
+  [...details.map(([label, value]) => `${label}: ${value}`), message].filter(Boolean).join(" · ");
+function withSiteThreads(threads: Thread[]) {
+  return siteMessages()
+    .filter(({ topic }) => topic !== "owner")
+    .reduce((list, one) => {
+      const known = list.find(({ ref }) => ref === one.name);
+      const thread: Thread = {
+        id: `m-${one.ref}`,
+        ref: one.name,
+        who: "Sana Q.",
+        ...known,
+        via: one.reply === "Email" ? "email" : "whatsapp",
+        unread: true,
+        topic: topicNames[one.topic],
+        messages: [
+          ...(known?.messages ?? []),
+          { from: "event", text: `Website form ${one.ref} · ${reach(one)}`, at: "Today" },
+          { from: "guest", text: asText(one), at: "Today" },
+        ],
+      };
+      return [thread, ...list.filter((other) => other !== known)];
+    }, threads);
+}
+function withSiteLeads(leads: Lead[]) {
+  const answer = ({ details }: SiteMessage, label: string) =>
+    details.find(([name]) => name === label)?.[1];
+  const fresh = siteMessages()
+    .filter(({ topic }) => topic === "owner")
+    .map(
+      (one): Lead => ({
+        id: `L-${one.ref}`,
+        name: one.name,
+        area: answer(one, "Building or area") ?? "Area not given",
+        unit: answer(one, "Unit type") ?? "Unit not given",
+        source: "Website form",
+        stage: "New",
+        days: 0,
+        who: "Nadia K.",
+        notes: [asText(one), `Website form ${one.ref} · ${reach(one)}`],
+        next: { what: "Reply to the website form", due: 0 },
+      }),
+    );
+  return [...fresh.reverse(), ...leads];
+}
+
 function useHqState() {
   const [role, setRole] = usePreference<Role>("role", "admin");
   const [density, setDensity] = usePreference<"comfortable" | "compact">("density", "comfortable");
@@ -79,8 +129,8 @@ function useHqState() {
   const [theme, setTheme] = usePreference<"light" | "dark">("theme-2026", "dark");
   const [bookings, setBookings] = useState(initialBookings);
   const [tasks, setTasks] = useState(initialTasks);
-  const [threads, setThreads] = useState(initialThreads);
-  const [leads, setLeads] = useState(initialLeads);
+  const [threads, setThreads] = useState(() => withSiteThreads(initialThreads));
+  const [leads, setLeads] = useState(() => withSiteLeads(initialLeads));
   const [reviews, setReviews] = useState(initialReviews);
   const [sync, setSync] = useState(initialSync);
   const [expenses, setExpenses] = useState(initialExpenses);

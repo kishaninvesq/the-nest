@@ -9,9 +9,9 @@ import { Owners } from "../sections";
 import { useSite } from "../store";
 import { Accordion, Segmented, Supply, useReading } from "../ui";
 
-const areas = ["Stonehenge II", "Vitality Residence", "Other JVC building", "Other Dubai area"];
-const units = ["Studio", "1 BR", "2 BR", "3 BR+"] as const;
-const furnishings = ["Furnished", "Partly", "Unfurnished"] as const;
+export const areas = ["Stonehenge II", "Vitality Residence", "Other JVC building", "Other Dubai area"];
+export const units = ["Studio", "1 BR", "2 BR", "3 BR+"] as const;
+export const furnishings = ["Furnished", "Partly", "Unfurnished"] as const;
 const views = ["Community", "Pool", "Skyline", "Not sure"];
 type Unit = {
   area: string;
