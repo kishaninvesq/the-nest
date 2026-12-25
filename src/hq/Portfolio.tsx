@@ -23,6 +23,7 @@ import {
   type SyncEvent,
   type Unit,
 } from "./data";
+import { ListingPill } from "./flowUi";
 import { rateFor } from "./rates";
 import { canOpen, useHq } from "./store";
 import {
@@ -62,7 +63,8 @@ const amenityGroups: Record<string, string[]> = {
 };
 
 function UnitDetail({ unit }: { unit: Unit }) {
-  const { bookings, role, showToast } = useHq();
+  const { bookings, role, showToast, flow } = useHq();
+  const listing = flow.listings.find((one) => one.unitId === unit.id);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [title, setTitle] = useState(unit.name);
   const [about, setAbout] = useState(
@@ -92,10 +94,15 @@ function UnitDetail({ unit }: { unit: Unit }) {
             {unit.name}, {unit.building}
           </p>
           <p className="chips">
-            <StatusChip unit={unit} />
+            {listing ? <ListingPill status={listing.status} pending={listing.pending?.state} /> : <StatusChip unit={unit} />}
             <PermitChip unit={unit} />
           </p>
         </div>
+        {listing && (
+          <Button variant="secondary" onClick={() => navigate(`/hq/properties/l/${listing.id}`)}>
+            Listing review
+          </Button>
+        )}
         <Button variant="secondary" onClick={() => navigate("/hq/properties")}>
           All properties
         </Button>

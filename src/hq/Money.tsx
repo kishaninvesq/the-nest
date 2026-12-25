@@ -525,7 +525,7 @@ export function Owners({ id }: { id?: string }) {
         file="nest-statements"
         rows={rows}
         id={({ owner }) => owner.id}
-        onOpen={({ owner }) => navigate(`/hq/owners/${owner.id}`)}
+        onOpen={({ owner }) => navigate(`/hq/owners/${owner.id}/payouts`)}
         openLabel={({ owner }) => owner.name}
         columns={[
           {

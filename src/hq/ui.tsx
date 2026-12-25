@@ -575,6 +575,8 @@ export function DataTable<T>({
 /* Overlays */
 type DrawerProps = {
   title: ReactNode;
+  /** A small mark before the title: "plus" for a form that adds something. */
+  icon?: IconName;
   status?: ReactNode;
   /** One line under the title, such as the reference, channel and unit. */
   sub?: ReactNode;
@@ -590,8 +592,9 @@ type DrawerProps = {
   wide?: boolean;
 };
 /**
- * The inspector. In the desktop shell it docks to the right of the page, which shrinks so the
- * list stays usable. Elsewhere (the phone app) it falls back to a modal sheet.
+ * The side panel, for viewing one item or adding one. It floats over the right of the page,
+ * which dims and blurs behind it; a click outside closes it. On a phone it is the whole screen.
+ * Outside the shells (the phone app) it falls back to a modal sheet.
  */
 export function Drawer(props: DrawerProps) {
   const slot = document.getElementById("hq-inspector");
@@ -602,6 +605,7 @@ const typing = (target: EventTarget | null) =>
   !!target.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox]");
 function Inspector({
   title,
+  icon,
   status,
   sub,
   lead,
@@ -643,15 +647,22 @@ function Inspector({
     };
   }, []);
   return (
-    <aside
-      ref={panel}
-      className={`inspector ${wide ? "is-wide" : ""}`}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={id}
-    >
+    <>
+      <div className="inspector-scrim" aria-hidden="true" onClick={onClose} />
+      <aside
+        ref={panel}
+        className={`inspector ${wide ? "is-wide" : ""}`}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={id}
+      >
       <header className="inspector-head">
         {lead}
+        {icon && (
+          <span className="inspector-icon" aria-hidden="true">
+            <Icon name={icon} size={16} />
+          </span>
+        )}
         <div className="inspector-title">
           <h2 id={id} ref={heading} tabIndex={-1}>
             {title}
@@ -672,7 +683,71 @@ function Inspector({
       </header>
       <div className="drawer-body">{children}</div>
       {footer && <footer className="inspector-foot">{footer}</footer>}
-    </aside>
+      </aside>
+    </>
+  );
+}
+
+/**
+ * A form in the side panel: the fields scroll, and Cancel and the main action stay at the
+ * bottom. Enter in a field submits. Pass footer to replace the buttons, such as after sending.
+ */
+export function FormPanel({
+  title,
+  icon = "plus",
+  sub,
+  submit,
+  onSubmit,
+  onClose,
+  disabled = false,
+  footer,
+  wide,
+  children,
+}: {
+  title: ReactNode;
+  icon?: IconName;
+  sub?: ReactNode;
+  submit: string;
+  onSubmit: () => void;
+  onClose: () => void;
+  disabled?: boolean;
+  footer?: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const form = useId();
+  return (
+    <Drawer
+      title={title}
+      icon={icon}
+      sub={sub}
+      onClose={onClose}
+      wide={wide}
+      footer={
+        footer ?? (
+          <div className="foot-actions">
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" form={form} disabled={disabled}>
+              {submit}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <form
+        id={form}
+        className="panel-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!disabled) onSubmit();
+        }}
+      >
+        {children}
+      </form>
+    </Drawer>
   );
 }
 function ModalDrawer({ title, status, onClose, footer, children }: DrawerProps) {

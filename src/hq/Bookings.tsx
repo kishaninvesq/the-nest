@@ -32,6 +32,7 @@ import {
   sellingChannels,
 } from "./data";
 import { rateFor } from "./rates";
+import { BookingOwnerCard } from "./OwnerAdmin";
 import { canOpen, useHq } from "./store";
 import { unitName } from "./Timeline";
 import {
@@ -60,13 +61,14 @@ import {
   Empty,
 } from "./ui";
 
-const views = ["All", "Arriving this week", "Awaiting ID", "Unpaid", "Cancelled"] as const;
+const views = ["All", "Arriving this week", "Awaiting ID", "Unpaid", "By owner", "Cancelled"] as const;
 type View = (typeof views)[number];
 const inView: Record<View, (booking: Booking) => boolean> = {
   All: () => true,
   "Arriving this week": (one) => one.state === "active" && one.start >= 0 && one.start < 7,
   "Awaiting ID": (one) => stageOf(one) === "awaiting",
   Unpaid: (one) => one.state === "active" && !one.paid,
+  "By owner": () => true,
   Cancelled: (one) => one.state !== "active",
 };
 type Saved = {
@@ -297,7 +299,10 @@ function DateRangeField({
 }
 
 export function Bookings() {
-  const { bookings, role, setOpen, open, say, showToast, remind, tasks } = useHq();
+  const { bookings, role, setOpen, open, say, showToast, remind, tasks, flow: owned } = useHq();
+  const [owner, setOwner] = useState("");
+  const ownerIdOf = (unit: string) => owned.listings.find((one) => one.unitId === unit)?.ownerId ?? unitById(unit).owner.id;
+  const ownerNameOf = (unit: string) => owned.accounts.find((one) => one.id === ownerIdOf(unit))?.name ?? unitById(unit).owner.name;
   const [view, setView] = useState<string>("All");
   const [saved, setSaved] = useState<Saved[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -333,6 +338,7 @@ export function Bookings() {
     (one) =>
       test(one) &&
       (!unit || one.unit === unit) &&
+      (!owner || ownerIdOf(one.unit) === owner) &&
       (!channel || one.channel === channel) &&
       (!stage || stageOf(one) === stage) &&
       (!paid || (paid === "paid" ? one.paid : !one.paid)) &&
@@ -347,6 +353,7 @@ export function Bookings() {
     one.start >= 0
       ? `${fullDay(one.start).replace(/ \d{4}$/, "")}${one.start === 0 ? " (today)" : ""} · ${plural(arrivals.get(one.start) ?? 0, "arrival")}`
       : `Earlier · ${monthOf(day(one.start))}`;
+  if (view === "By owner") rows.sort((a, b) => ownerNameOf(a.unit).localeCompare(ownerNameOf(b.unit)) || a.start - b.start);
   const refs = rows.map(({ ref }) => ref);
   const upcoming = (one: Booking) => one.state === "active" && !one.in && !one.out && endOf(one) > 0;
   const columns: Column<Booking>[] = [
@@ -378,6 +385,18 @@ export function Bookings() {
       ),
       sort: (one) => one.unit,
       text: (one) => unitById(one.unit).code,
+    },
+    {
+      key: "owner",
+      label: "Owner",
+      cell: (one) => (
+        <span className="with-avatar">
+          <Avatar name={ownerNameOf(one.unit)} size={24} />
+          {ownerNameOf(one.unit)}
+        </span>
+      ),
+      sort: (one) => ownerNameOf(one.unit),
+      text: (one) => ownerNameOf(one.unit),
     },
     {
       key: "start",
@@ -433,11 +452,12 @@ export function Bookings() {
     missing: "ID missing",
     rejected: "ID rejected",
   };
-  const filtered = !!(unit || channel || stage || paid || idState || dateFrom || dateTo);
-  const activeFilters = [unit, channel, stage, paid, idState, dateFrom || dateTo].filter(Boolean).length;
+  const filtered = !!(unit || owner || channel || stage || paid || idState || dateFrom || dateTo);
+  const activeFilters = [unit, owner, channel, stage, paid, idState, dateFrom || dateTo].filter(Boolean).length;
   const hasAny = activeFilters > 0 || !!term.trim();
   function clearFilters() {
     setTerm("");
+    setOwner("");
     setUnit("");
     setChannel("");
     setStage("");
@@ -544,6 +564,15 @@ export function Bookings() {
               onChange={setUnit}
             />
             <FilterSelect
+              label="Owner"
+              all="All Owners"
+              value={owner}
+              options={owned.accounts
+                .filter((one) => owned.listings.some((listing) => listing.ownerId === one.id && listing.unitId))
+                .map((one) => ({ value: one.id, label: one.name }))}
+              onChange={setOwner}
+            />
+            <FilterSelect
               label="Channel"
               all="All Channels"
               value={channel}
@@ -599,7 +628,7 @@ export function Bookings() {
         columns={columns}
         id={(one) => one.ref}
         selected={open?.ref}
-        group={view === "Cancelled" ? undefined : groupOf}
+        group={view === "Cancelled" ? undefined : view === "By owner" ? (one) => ownerNameOf(one.unit) : groupOf}
         initialSort=""
         onOpen={(one) => setOpen({ ref: one.ref, list: refs })}
         openLabel={(one) => `booking ${one.ref}, ${one.guest}`}
@@ -1627,6 +1656,7 @@ export function BookingDrawer() {
           </p>
         )}
         <StaySummary booking={booking} />
+        {canOpen(role, "owners") && <BookingOwnerCard unit={booking.unit} />}
         {booking.state === "active" && !booking.out && !booking.in && (
           <ReadinessChecklist booking={booking} onTab={setTab} />
         )}

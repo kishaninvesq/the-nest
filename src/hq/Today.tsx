@@ -24,6 +24,7 @@ import {
   weekday,
 } from "./data";
 import { alertsFor, canOpen, seesMoney, useHq, type Alert } from "./store";
+import { OwnersCard } from "./OwnerAdmin";
 import { Legend } from "./Timeline";
 import {
   Avatar,
@@ -670,6 +671,7 @@ export function Today() {
         </Card>
       )}
       <NeedsAttention />
+      {canOpen(role, "owners") && <OwnersCard />}
       {staysRole && (
         <>
           <Arrivals list={today.Arrivals} />

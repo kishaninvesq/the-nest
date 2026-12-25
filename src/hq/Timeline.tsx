@@ -181,6 +181,8 @@ export function Timeline({
   days,
   width,
   building = "",
+  owner = "",
+  groupBy = "building",
   channel = "",
   stage = "",
   prices = false,
@@ -193,6 +195,10 @@ export function Timeline({
   days: number;
   width: number;
   building?: string;
+  /** Only this owner's units. */
+  owner?: string;
+  /** Rows sit under their building, or under their owner's name. */
+  groupBy?: "building" | "owner";
   channel?: Channel | "";
   stage?: Stage | "";
   prices?: boolean;
@@ -213,7 +219,13 @@ export function Timeline({
       (!channel || one.channel === channel) &&
       (!stage || stageOf(one) === stage),
   );
-  const list = units.filter((unit) => !building || unit.building === building);
+  const ownerOf = (unit: string) => hq.flow.listings.find((one) => one.unitId === unit)?.ownerId ?? unitById(unit).owner.id;
+  const ownerName = (id: string) => hq.flow.accounts.find((one) => one.id === id)?.name ?? id;
+  const list = units.filter((unit) => (!building || unit.building === building) && (!owner || ownerOf(unit.id) === owner));
+  const groups: [string, typeof list][] =
+    groupBy === "owner"
+      ? [...new Set(list.map((unit) => ownerOf(unit.id)))].map((id) => [ownerName(id), list.filter((unit) => ownerOf(unit.id) === id)])
+      : buildings.filter((name) => !building || name === building).map((name) => [name, list.filter((unit) => unit.building === name)]);
   const taken = (unit: string, date: number) =>
     bookings.some(
       (one) =>
@@ -252,10 +264,9 @@ export function Timeline({
               </span>
             ))}
           </div>
-          {buildings
-            .filter((name) => !building || name === building)
-            .map((name) => {
-              const here = list.filter((unit) => unit.building === name);
+          {groups
+            .filter(([, here]) => here.length)
+            .map(([name, here]) => {
               return (
                 <div key={name}>
                   <p className="timeline-group">

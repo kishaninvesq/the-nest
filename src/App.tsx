@@ -25,6 +25,9 @@ import { SiteProvider } from "./store";
 
 /** The team's admin. Loaded only when someone opens it, so guests never download it. */
 const Hq = lazy(() => import("./hq/Hq"));
+/** The owner portal, on the same parts as HQ and loaded the same way. */
+const OwnerApp = lazy(() => import("./owner/OwnerApp"));
+const ListingPage = lazy(() => import("./owner/ListingPage"));
 
 /** Pages with one fixed address. */
 const simple: Record<string, [string, () => JSX.Element]> = {
@@ -61,6 +64,24 @@ function route(path: string) {
         </Suspense>
       ),
     };
+  if (section === "owner")
+    return {
+      title: id === "sign-up" ? "Become an owner" : "Owner portal",
+      page: (
+        <Suspense fallback={null}>
+          <OwnerApp path={path} />
+        </Suspense>
+      ),
+    };
+  if (section === "listing" && id)
+    return {
+      title: "Stay in JVC",
+      page: (
+        <Suspense fallback={null}>
+          <ListingPage id={id} />
+        </Suspense>
+      ),
+    };
   if (path in simple) return { title: simple[path][0], page: simple[path][1]() };
   const building = buildingPages.find(({ slug }) => section === "stays" && slug === id);
   if (building && !step)
@@ -92,7 +113,7 @@ export default function App() {
   const rtl = query.get("direction") === "rtl";
   const spec = query.get("view") === "spec";
   const { title, page } = route(path);
-  const admin = path.split("/")[1] === "hq";
+  const admin = path.split("/")[1] === "hq" || (path.split("/")[1] === "owner" && path.split("/")[2] !== "sign-up");
   const firstPath = useRef(path);
   useEffect(() => {
     document.documentElement.dir = rtl ? "rtl" : "ltr";

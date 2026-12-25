@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Dialog } from "../controls";
 import { Button, Icon } from "../nest";
 import {
   aed,
@@ -22,6 +21,7 @@ import {
   Drawer,
   Empty,
   Facts,
+  FormPanel,
   Input,
   PageActions,
   Ring,
@@ -225,64 +225,52 @@ export function NewTask({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState("");
   const [who, setWho] = useState(cleaners[0]);
   const [note, setNote] = useState("");
+  const add = () => {
+    addTask({
+      id: `T-${400 + tasks.length}`,
+      type,
+      unit,
+      title: title.trim(),
+      who,
+      note,
+      window: "Any time",
+      status: type === "Cleaning" ? "Dirty" : "To do",
+      due: 0,
+      items: [{ label: title.trim(), done: false }],
+    });
+    showToast({ message: `Task given to ${who}` });
+    onClose();
+  };
   return (
-    <Dialog title="New task" onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          addTask({
-            id: `T-${400 + tasks.length}`,
-            type,
-            unit,
-            title: title.trim(),
-            who,
-            note,
-            window: "Any time",
-            status: type === "Cleaning" ? "Dirty" : "To do",
-            due: 0,
-            items: [{ label: title.trim(), done: false }],
-          });
-          showToast({ message: `Task given to ${who}` });
-          onClose();
-        }}
-      >
-        <div className="form-grid">
-          <Choose
-            label="Type"
-            value={type}
-            options={["Cleaning", "Inspection", "Maintenance", "Restock"] as const}
-            onChange={setType}
+    <FormPanel title="New task" submit="Add task" disabled={!title.trim()} onSubmit={add} onClose={onClose}>
+      <Choose
+        label="Type"
+        value={type}
+        options={["Cleaning", "Inspection", "Maintenance", "Restock"] as const}
+        onChange={setType}
+      />
+      <Choose
+        label="Unit"
+        value={unit}
+        options={units.map(({ id, code }) => ({ value: id, label: code }))}
+        onChange={setUnit}
+      />
+      <Input label="What needs doing?">
+        {(id) => (
+          <input
+            id={id}
+            required
+            placeholder="e.g. Replace the shower seal"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
           />
-          <Choose
-            label="Unit"
-            value={unit}
-            options={units.map(({ id, code }) => ({ value: id, label: code }))}
-            onChange={setUnit}
-          />
-          <Input label="What needs doing?">
-            {(id) => (
-              <input
-                id={id}
-                required
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            )}
-          </Input>
-          <Choose label="Assign to" value={who} options={cleaners} onChange={setWho} />
-        </div>
-        <Input label="Note">
-          {(id) => (
-            <textarea id={id} value={note} onChange={(event) => setNote(event.target.value)} />
-          )}
-        </Input>
-        <div className="dialog-actions">
-          <Button type="submit" variant="dark">
-            Add task
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+        )}
+      </Input>
+      <Choose label="Assign to" value={who} options={cleaners} onChange={setWho} />
+      <Input label="Note" hint="Optional. The cleaner sees it on their phone.">
+        {(id) => <textarea id={id} value={note} onChange={(event) => setNote(event.target.value)} />}
+      </Input>
+    </FormPanel>
   );
 }
 

@@ -24,10 +24,13 @@ const zooms = {
 type Zoom = keyof typeof zooms;
 
 export function CalendarScreen() {
-  const { role, setPreset } = useHq();
+  const hq = useHq();
+  const { role, setPreset } = hq;
   const [zoom, setZoom] = useState<Zoom>("2 weeks");
   const [from, setFrom] = useState(-2);
   const [building, setBuilding] = useState("");
+  const [owner, setOwner] = useState("");
+  const [groupBy, setGroupBy] = useState<"building" | "owner">("building");
   const [channel, setChannel] = useState<Channel | "">("");
   const [stage, setStage] = useState<Stage | "">("");
   const [prices, setPrices] = useState(false);
@@ -69,6 +72,21 @@ export function CalendarScreen() {
           value={building}
           options={buildings.map((name) => ({ value: name, label: name }))}
           onChange={setBuilding}
+        />
+        <FilterChip
+          label="Owner"
+          value={owner}
+          options={hq.flow.accounts
+            .filter((one) => hq.flow.listings.some((listing) => listing.ownerId === one.id && listing.unitId))
+            .map((one) => ({ value: one.id, label: one.name }))}
+          onChange={setOwner}
+        />
+        <FilterChip
+          label="Group by"
+          value={groupBy === "owner" ? "owner" : ""}
+          all="Building"
+          options={[{ value: "owner", label: "Owner" }]}
+          onChange={(value) => setGroupBy(value === "owner" ? "owner" : "building")}
         />
         <FilterChip
           label="Channel"
@@ -117,7 +135,7 @@ export function CalendarScreen() {
         </span>
       </div>
       <Timeline
-        {...{ from, days, width, building, channel, stage, prices, totals }}
+        {...{ from, days, width, building, owner, groupBy, channel, stage, prices, totals }}
         onMove={edits ? setMove : undefined}
         onPick={edits ? setPick : undefined}
       />

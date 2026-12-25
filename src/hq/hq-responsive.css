@@ -417,54 +417,27 @@
 }
 
 /* ───────────────────────── 5. Inspector ───────────────────────── */
-/* M and T-L: the panel overlays the list, which stays visible on the left. */
-@media (max-width: 1279px) {
-  #hq-inspector {
-    position: fixed;
-    z-index: 30;
-    inset-block: 56px 0;
-    inset-inline-end: 0;
-  }
-  .hq-body:has(> #hq-inspector:not(:empty))::before {
-    content: "";
-    position: fixed;
-    z-index: 29;
-    inset: 56px 0 0;
-    background: rgb(0 0 0 / 0.12);
-    pointer-events: none;
-  }
-  .inspector,
-  .inspector.is-wide {
-    width: min(480px, 100vw);
-  }
-}
-/* T-P: a full-height sheet that leaves a 48 px strip of the list. */
+/* T-P: the floating card leaves a strip of the page on the left. */
 @media (max-width: 899px) {
-  #hq-inspector {
-    z-index: 45;
-    inset-block: 0;
-  }
-  .hq-body:has(> #hq-inspector:not(:empty))::before {
-    z-index: 44;
-    inset: 0;
-    background: var(--overlay);
-  }
   .inspector,
   .inspector.is-wide {
-    width: min(440px, calc(100vw - 48px));
+    inset-block: 8px;
+    inset-inline-end: 8px;
+    width: min(440px, calc(100vw - 56px));
   }
 }
-/* S: the inspector is the whole screen, with its close button as the way back. */
+/* S: the panel is the whole screen, with its close button as the way back. */
 @media (max-width: 599px) {
-  #hq-inspector {
-    z-index: 60;
+  .inspector,
+  .inspector.is-wide {
     inset: 0;
+    width: 100vw;
     border: 0;
+    border-radius: 0;
     box-shadow: none;
   }
-  .inspector,
-  .inspector.is-wide {
-    width: 100vw;
+  .inspector-scrim {
+    display: none;
   }
   .inspector-head {
     min-height: calc(56px + env(safe-area-inset-top));
@@ -485,6 +458,12 @@
   }
   .inspector-foot > :first-child:not(:only-child) {
     margin-inline-end: 0;
+  }
+  .inspector-foot .foot-actions {
+    flex: 1;
+  }
+  .inspector-foot .foot-actions > * {
+    flex: 1;
   }
   /* Moving up and down a list is a keyboard idea; on a phone you go back instead. */
   .inspector-tools .icon-btn:is([aria-label^="Previous"], [aria-label^="Next"]) {

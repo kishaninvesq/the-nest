@@ -109,6 +109,15 @@ export function Reports() {
       ...(compare ? [aed(pick(past[index]))] : []),
     ]),
   });
+  // Owners as the owner flow knows them, so a newly approved owner shows up here too.
+  const ownerRows = owners
+    .filter((owner) => owner.units.some((id) => inScope.some((unit) => unit.id === id)))
+    .map((owner) => {
+      const perf = performance(bookings, from, to, (one) => scope(one) && owner.units.includes(one.unit), owner.units.length);
+      const net = perf.revenue * (1 - terms.managementFee) - perf.revenue * 0.12;
+      const rating = owner.units.reduce((sum, id) => sum + unitById(id).rating, 0) / owner.units.length;
+      return { owner, ...perf, net, rating };
+    });
   return (
     <div className="hq-stack">
       <div className="toolbar">
@@ -271,20 +280,24 @@ export function Reports() {
           ? `${lost.length} of ${started.length} bookings with arrivals in this period were cancelled or didn’t show.`
           : "No cancellations or no-shows among arrivals in this period."}
       </p>
+      <ChartCard
+        title="Performance by owner"
+        note="Gross room revenue in this period"
+        table={{
+          head: ["Owner", "Gross", "Net (estimate)", "Occupancy", "Rating"],
+          rows: ownerRows.map((one) => [one.owner.name, aed(one.revenue), aed(one.net), percent(one.occupancy), one.rating.toFixed(1)]),
+        }}
+      >
+        <Bars
+          rows={ownerRows
+            .sort((a, b) => b.revenue - a.revenue)
+            .map((one) => ({ label: one.owner.name, value: one.revenue, detail: `${percent(one.occupancy)} occupied · rated ${one.rating.toFixed(1)}` }))}
+          format={aed}
+        />
+      </ChartCard>
       <DataTable
         caption="Owner performance"
-        rows={owners
-          .filter((owner) => owner.units.some((id) => inScope.some((unit) => unit.id === id)))
-          .map((owner) => ({
-            owner,
-            ...performance(
-              bookings,
-              from,
-              to,
-              (one) => scope(one) && owner.units.includes(one.unit),
-              owner.units.length,
-            ),
-          }))}
+        rows={ownerRows}
         id={({ owner }) => owner.id}
         initialSort="-revenue"
         columns={[
@@ -315,6 +328,20 @@ export function Reports() {
             end: true,
             cell: ({ revenue }) => aed(revenue),
             sort: ({ revenue }) => revenue,
+          },
+          {
+            key: "net",
+            label: "Net (estimate)",
+            end: true,
+            cell: ({ net }) => aed(net),
+            sort: ({ net }) => net,
+          },
+          {
+            key: "rating",
+            label: "Rating",
+            end: true,
+            cell: ({ rating }) => rating.toFixed(1),
+            sort: ({ rating }) => rating,
           },
           {
             key: "dirham",

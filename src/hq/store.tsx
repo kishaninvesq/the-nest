@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { siteMessages, topicNames, type SiteMessage } from "../contact";
 import { navigate } from "../router";
 import type { Toast } from "../store";
@@ -26,16 +26,19 @@ import {
   type Task,
   type Thread,
 } from "./data";
+import { accountById, flow, isPendingApp, listingById, toReview, useFlow, type FlowState } from "./flow";
 
 /** Which parts of the admin each role can open. Anything missing is hidden, not greyed out. */
 export const access: Record<Exclude<Role, "owner">, string[]> = {
   admin: ["*"],
-  agent: ["", "calendar", "bookings", "inbox", "guests", "compliance", "reviews", "properties"],
+  agent: ["", "calendar", "bookings", "inbox", "guests", "compliance", "reviews", "properties", "rates"],
   ops: ["", "calendar", "operations", "properties"],
-  finance: ["", "bookings", "payments", "owners", "reports"],
+  finance: ["", "bookings", "payments", "owners", "payouts", "reports"],
   sales: ["", "leads", "properties"],
   content: ["", "reviews", "website", "properties"],
 };
+/** Only the general manager approves owners and publishes listings. */
+export const decides = (role: Role) => role === "admin";
 /** Revenue and money figures are only for the people who work with them. */
 export const seesMoney = (role: Role) => role === "admin" || role === "finance";
 
@@ -72,6 +75,17 @@ function usePreference<T extends string>(name: string, initial: T) {
     }
   }, [key, value]);
   return [value, setValue] as const;
+}
+
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() => typeof matchMedia !== "undefined" && matchMedia(query).matches);
+  useEffect(() => {
+    const list = matchMedia(query);
+    const sync = () => setMatch(list.matches);
+    list.addEventListener("change", sync);
+    return () => list.removeEventListener("change", sync);
+  }, [query]);
+  return match;
 }
 
 /* The website’s contact form. Owners become leads and everyone else a conversation. */
@@ -122,12 +136,53 @@ function withSiteLeads(leads: Lead[]) {
   return [...fresh.reverse(), ...leads];
 }
 
+/** Dates an owner blocked, or an owner stay they booked, in the owner portal. */
+function blocksAsBookings(state: FlowState): Booking[] {
+  return state.blocks.flatMap((block) => {
+    const listing = listingById(state, block.listingId);
+    if (!listing?.unitId) return [];
+    const owner = accountById(state, listing.ownerId)?.name ?? "Owner";
+    return [
+      {
+        ref: `BL-${block.id}`,
+        unit: listing.unitId,
+        guest: block.kind === "owner" ? owner : block.note || "Blocked by owner",
+        country: "",
+        channel: block.kind === "owner" ? "owner" : "blocked",
+        start: block.start,
+        nights: block.nights,
+        guests: 0,
+        rate: unitById(listing.unitId).rate,
+        extras: [],
+        paid: true,
+        state: "active",
+        in: false,
+        out: false,
+        id: "approved",
+        reg: "confirmed",
+        regRef: "",
+        deposit: "none",
+        arrival: "",
+        note: block.note,
+        created: 0,
+        log: [{ who: owner, what: block.kind === "owner" ? "Booked an owner stay in the owner portal" : "Blocked dates in the owner portal", when: "Today" }],
+      } satisfies Booking,
+    ];
+  });
+}
+
 function useHqState() {
+  const flowState = useFlow();
   const [role, setRole] = usePreference<Role>("role", "admin");
   const [density, setDensity] = usePreference<"comfortable" | "compact">("density", "comfortable");
   // Dark first. A new key, so earlier light-theme choices from the old design don't carry over.
-  const [theme, setTheme] = usePreference<"light" | "dark">("theme-2026", "dark");
-  const [bookings, setBookings] = useState(initialBookings);
+  // "system" follows the device, and changes with it.
+  const [themeChoice, setTheme] = usePreference<"light" | "dark" | "system">("theme-2026", "dark");
+  const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const theme: "light" | "dark" = themeChoice === "system" ? (prefersDark ? "dark" : "light") : themeChoice;
+  const [ownBookings, setBookings] = useState(initialBookings);
+  const fromOwners = useMemo(() => blocksAsBookings(flowState), [flowState.blocks, flowState.listings]);
+  const bookings = useMemo(() => [...ownBookings, ...fromOwners], [ownBookings, fromOwners]);
   const [tasks, setTasks] = useState(initialTasks);
   const [threads, setThreads] = useState(() => withSiteThreads(initialThreads));
   const [leads, setLeads] = useState(() => withSiteLeads(initialLeads));
@@ -204,6 +259,7 @@ function useHqState() {
     density,
     setDensity,
     theme,
+    themeChoice,
     setTheme,
     bookings,
     update,
@@ -211,7 +267,10 @@ function useHqState() {
     audit,
     booking: (ref: string) => bookings.find((one) => one.ref === ref),
     addBooking: (booking: Booking) => setBookings((list) => [...list, booking]),
-    removeBooking: (ref: string) => setBookings((list) => list.filter((one) => one.ref !== ref)),
+    removeBooking: (ref: string) => {
+      if (ref.startsWith("BL-b")) flow.removeBlock(ref.slice(3));
+      setBookings((list) => list.filter((one) => one.ref !== ref));
+    },
     /** Another stay in the same studio on any of these nights. */
     clash: (unit: string, start: number, nights: number, except = "") =>
       bookings.find(
@@ -336,6 +395,7 @@ function useHqState() {
         return [...rest.slice(0, place), rule, ...rest.slice(place)];
       }),
     units,
+    flow: flowState,
   };
 }
 
@@ -390,7 +450,7 @@ export type Alert = {
   tab?: string;
   sync?: string;
 };
-export function alertsFor({ bookings, sync, leads, role }: ReturnType<typeof useHqState>): Alert[] {
+export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnType<typeof useHqState>): Alert[] {
   const list: (Alert | false | undefined)[] = [];
   const active = bookings.filter((one) => one.state === "active");
   for (const one of active) {
@@ -456,11 +516,32 @@ export function alertsFor({ bookings, sync, leads, role }: ReturnType<typeof use
         tone: unit.permit.expires < 0 ? "error" : "warning",
         text:
           unit.permit.expires < 0
-            ? `DET permit for ${unit.code} has expired. It’s blocked from sale`
-            : `DET permit for ${unit.code} expires in ${unit.permit.expires} days`,
+            ? `Permit for ${unit.code} (Owner: ${unit.owner.name}) expired. It’s blocked from sale`
+            : `DET permit for ${unit.code} (Owner: ${unit.owner.name}) expires in ${unit.permit.expires} days`,
         action: "View",
         to: "/hq/compliance/permits",
       });
+  const waiting = owned.accounts.filter(isPendingApp);
+  if (waiting.length)
+    list.push({
+      id: "owner-apps",
+      tone: "warning",
+      text:
+        waiting.length === 1
+          ? `1 owner application waiting: ${waiting[0].name}`
+          : `${waiting.length} owner applications waiting`,
+      action: "Review",
+      to: waiting.length === 1 ? `/hq/owners/${waiting[0].id}/review` : "/hq/owners?view=pending",
+    });
+  const queue = toReview(owned);
+  if (queue.length)
+    list.push({
+      id: "listing-queue",
+      tone: "warning",
+      text: queue.length === 1 ? `1 listing to review: ${queue[0].content.title}` : `${queue.length} listings to review`,
+      action: "Review",
+      to: queue.length === 1 ? `/hq/properties/l/${queue[0].id}` : "/hq/properties?view=review",
+    });
   const fresh = leads.filter(({ stage }) => stage === "New");
   if (fresh.length)
     list.push({
@@ -476,7 +557,7 @@ export function alertsFor({ bookings, sync, leads, role }: ReturnType<typeof use
     .filter(({ ref, tab, to, sync }) => {
       if (tab === "Payments") return canOpen(role, "payments") || canOpen(role, "bookings");
       if (ref) return canOpen(role, "bookings");
-      return sync ? canOpen(role, "channels") : canOpen(role, to!.split("/")[2]);
+      return sync ? canOpen(role, "channels") : canOpen(role, to!.split("/")[2].split("?")[0]);
     })
     .sort((a, b) => order[a.tone] - order[b.tone]);
 }

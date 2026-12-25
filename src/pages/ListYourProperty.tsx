@@ -414,10 +414,16 @@ export default function ListYourProperty() {
             </p>
             <div className="owners-actions">
               <Button onClick={toForm}>Get my free estimate</Button>
+              <Button variant="secondary" onClick={() => navigate("/owner/sign-up")}>
+                Apply as an owner
+              </Button>
               <Button variant="ghost" onClick={() => navigate(`${page}#fees`)}>
                 See how the fee works
               </Button>
             </div>
+            <p className="owners-signin">
+              Already with us? <a href="/owner-login" onClick={(event) => (event.preventDefault(), navigate("/owner-login"))}>Owner login</a>
+            </p>
           </div>
           <div className="owners-arch">
             <Photo

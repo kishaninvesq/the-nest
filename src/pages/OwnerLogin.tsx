@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Notice, TextField } from "../journey";
 import { Button, Icon, Photo, Wordmark } from "../nest";
-import { Link, previewState } from "../router";
+import { Link, navigate, previewState } from "../router";
 import { CodeInput, Segmented } from "../ui";
+import "../owner/site.css";
 
 const ways = ["Email & password", "One-time code"] as const;
 
@@ -16,18 +17,40 @@ export default function OwnerLogin() {
   const [tries, setTries] = useState(previewState() === "locked" ? 5 : 0);
   const [missing, setMissing] = useState(false);
   const [sentTo, setSentTo] = useState("");
-  const [done, setDone] = useState(false);
+  const [, setDone] = useState(false);
   const locked = tries >= 5;
+  // The owner store carries HQ's sample data, so guests only download it when someone signs in.
+  const enter = async (id: string) => {
+    const { flow } = await import("../hq/flow");
+    sessionStorage.removeItem("nest-view-as");
+    sessionStorage.removeItem("nest-view-as-mode");
+    flow.signIn(id);
+    navigate("/owner");
+  };
+  const findByEmail = async () => {
+    const { readFlow } = await import("../hq/flow");
+    return readFlow().accounts.find((one) => one.email.toLowerCase() === email.trim().toLowerCase());
+  };
   function submit(event: FormEvent) {
     event.preventDefault();
     const incomplete = !email.trim() || (way === ways[0] && !password);
     setMissing(incomplete);
     if (incomplete) return;
     if (way === ways[1]) return setSentTo(email.trim());
-    // There is no portal to sign in to yet, so nothing is sent and every try is a miss.
-    setPassword("");
-    setTries(tries + 1);
+    // Preview: any password opens a sample account. An unknown email is a miss.
+    void findByEmail().then((match) => {
+      if (match) return enter(match.id);
+      setPassword("");
+      setTries(tries + 1);
+    });
   }
+  const samples: [string, string, string][] = [
+    ["o2", "Omar Haddad", "Approved, sets own prices"],
+    ["o1", "Fatima Al Suwaidi", "Approved, fully managed"],
+    ["a3", "Mei Lin Tan", "Asked for more information"],
+    ["a1", "Yousef Karim", "Application sent"],
+    ["a5", "Victor Sava", "Not approved"],
+  ];
   return (
     <div className="login-page">
       <div className="login-photo dark">
@@ -39,11 +62,8 @@ export default function OwnerLogin() {
       <main id="main" tabIndex={-1}>
         <div className="login-form">
           <h1>Owner portal</h1>
-          {done ? (
-            <Notice tone="success" title="Code accepted">
-              The owner portal opens here. It’s part of the CRM and isn’t connected to this preview.
-            </Notice>
-          ) : (
+          {(
+
             <>
               <Segmented
                 label="How to sign in"
@@ -56,7 +76,17 @@ export default function OwnerLogin() {
                 }}
               />
               {way === ways[1] && sentTo ? (
-                <CodeInput sentTo={sentTo} onDone={() => setDone(true)} />
+                <CodeInput
+                  sentTo={sentTo}
+                  onDone={() => {
+                    setDone(true);
+                    void findByEmail().then((match) => {
+                      if (match) return enter(match.id);
+                      setSentTo("");
+                      setTries(tries + 1);
+                    });
+                  }}
+                />
               ) : (
                 <form noValidate onSubmit={submit}>
                   {tries > 0 && way === ways[0] && (
@@ -110,14 +140,29 @@ export default function OwnerLogin() {
                     {way === ways[0] ? "Sign in" : "Send me a code"}
                   </Button>
                   <p className="field-hint">
-                    Preview: the portal isn’t connected. Please don’t enter a real password.
+                    Preview: sign in with a sample account below, or omar@sample.nest and any password.
+                    Please don’t enter a real password.
                   </p>
                 </form>
               )}
             </>
           )}
+          <div className="sample-accounts">
+            <p>Preview accounts</p>
+            <ul>
+              {samples.map(([id, name, what]) => (
+                <li key={id}>
+                  <button type="button" onClick={() => void enter(id)}>
+                    <strong>{name}</strong>
+                    <span>{what}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
           <p>
-            Not an owner yet? <Link to="/list-your-property">List your property</Link>
+            Not an owner yet? <Link to="/owner/sign-up">Apply to list your home</Link> ·{" "}
+            <Link to="/list-your-property">How it works</Link>
           </p>
           <p>
             Guests: <Link to="/manage-booking">Manage a booking</Link>

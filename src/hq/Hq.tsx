@@ -5,16 +5,17 @@ import { Link, navigate, previewState } from "../router";
 import { BookingDrawer, BookingPage, Bookings, NewBooking } from "./Bookings";
 import { CalendarScreen } from "./CalendarScreen";
 import { Compliance, Guests } from "./Compliance";
-import { fullDay, owners, roles, TODAY, unitById, units, type Role } from "./data";
+import { fullDay, roles, TODAY, unitById, units, type Role } from "./data";
 import { Leads, Reviews, Website } from "./Growth";
 import { Inbox } from "./Inbox";
 import { MobileApp } from "./MobileApp";
 import { Owners, Payments } from "./Money";
+import { AllProperties, ListingReview, OwnersScreen } from "./OwnerAdmin";
+import { accountById, isPendingApp, listingById, toReview } from "./flow";
 import { Operations } from "./Operations";
-import { OwnerPortal } from "./OwnerPortal";
 import { Channels, Properties, Rates } from "./Portfolio";
 import { Reports } from "./Reports";
-import { Settings } from "./Settings";
+import { Settings, settingsLabel } from "./Settings";
 import { SignIn } from "./SignIn";
 import { alertsFor, canOpen, HqProvider, useHq } from "./store";
 import { Today } from "./Today";
@@ -22,6 +23,7 @@ import { Avatar } from "./ui";
 import "./hq.css";
 import "./hq2026.css";
 import "./hq-responsive.css";
+import "./flow.css";
 
 type Screen = {
   path: string;
@@ -64,10 +66,23 @@ const groups: [string, Screen[]][] = [
     "Portfolio",
     [
       {
+        path: "owners",
+        label: "Owners",
+        icon: "users",
+        view: (rest) => <OwnersScreen key={rest.join("/")} rest={rest} />,
+      },
+      {
         path: "properties",
         label: "Properties",
         icon: "building",
-        view: ([id]) => <Properties key={id} id={id} />,
+        view: ([id, sub]) =>
+          id === "l" && sub ? (
+            <ListingReview key={sub} id={sub} />
+          ) : id ? (
+            <Properties key={id} id={id} />
+          ) : (
+            <AllProperties />
+          ),
       },
       { path: "rates", label: "Rates & availability", icon: "tag", view: () => <Rates /> },
       { path: "channels", label: "Channel manager", icon: "link", view: () => <Channels /> },
@@ -77,12 +92,7 @@ const groups: [string, Screen[]][] = [
     "Money",
     [
       { path: "payments", label: "Payments", icon: "wallet", view: () => <Payments /> },
-      {
-        path: "owners",
-        label: "Owners & payouts",
-        icon: "key",
-        view: ([id]) => <Owners key={id} id={id} />,
-      },
+      { path: "payouts", label: "Payouts", icon: "key", view: () => <Owners /> },
       { path: "reports", label: "Reports", icon: "chart", view: () => <Reports /> },
     ],
   ],
@@ -116,7 +126,7 @@ const groups: [string, Screen[]][] = [
   ],
 ];
 const extra: Screen[] = [
-  { path: "settings", label: "Settings", icon: "gear", view: () => <Settings /> },
+  { path: "settings", label: "Settings", icon: "gear", view: ([section]) => <Settings section={section} /> },
 ];
 export const screens = [...groups.flatMap(([, list]) => list), ...extra];
 
@@ -144,7 +154,7 @@ export function useLayout() {
   return layout;
 }
 /** Touch sizes: the tablet and phone layouts. */
-const isTouch = (layout: Layout) => layout === "drawer" || layout === "phone";
+export const isTouch = (layout: Layout) => layout === "drawer" || layout === "phone";
 
 /** The waiting counts shown on the menu, the rail and the phone tab bar. */
 function useNavCounts() {
@@ -154,6 +164,8 @@ function useNavCounts() {
     inbox: hq.threads.filter(({ unread }) => unread).length,
     compliance: active.filter(({ id }) => id === "uploaded").length,
     operations: hq.tasks.filter(({ due, status }) => due === 0 && status !== "Ready" && status !== "Done" && status !== "Inspected").length,
+    owners: hq.flow.accounts.filter(isPendingApp).length,
+    properties: toReview(hq.flow).length,
   };
   /** Red only when something can't wait, such as an ID missing for someone arriving today. */
   const urgent: Record<string, boolean> = {
@@ -341,6 +353,10 @@ function AccountMenu({ card = false }: { card?: boolean }) {
           label: `View as ${roles[key].label.toLowerCase()}`,
           meta: key === role ? "✓" : "",
           onSelect: () => {
+            if (key === "owner") {
+              navigate("/owner?as=o2");
+              return;
+            }
             setRole(key);
             navigate("/hq");
           },
@@ -407,7 +423,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
 
 /** ⌘K. Finds bookings, guests, units, owners and pages, limited to what the role may open. */
 function Palette({ onClose }: { onClose: () => void }) {
-  const { bookings, setOpen, role } = useHq();
+  const { bookings, setOpen, role, flow } = useHq();
   const [term, setTerm] = useState("");
   const [at, setAt] = useState(0);
   const wanted = term.trim().toLowerCase();
@@ -440,12 +456,13 @@ function Palette({ onClose }: { onClose: () => void }) {
           }))
       : []),
     ...(can("owners") && wanted
-      ? owners
-          .filter((owner) => has(owner.name))
+      ? flow.accounts
+          .filter((owner) => owner.submitted && has(owner.name))
+          .slice(0, 5)
           .map((owner) => ({
             group: "Owners",
             label: owner.name,
-            detail: owner.units.map((id) => unitById(id).code).join(", "),
+            detail: `${owner.status} · ${flow.listings.filter(({ ownerId }) => ownerId === owner.id).length} listings`,
             run: () => navigate(`/hq/owners/${owner.id}`),
           }))
       : []),
@@ -699,7 +716,7 @@ function TabBar({ current, onMore, moreOpen }: { current: string; onMore: () => 
 }
 
 /** The whole menu in a sheet: from the menu button on tablets and from "More" on phones. */
-function NavDrawer({ onClose, children, phone }: { onClose: () => void; children: ReactNode; phone: boolean }) {
+export function NavDrawer({ onClose, children, phone }: { onClose: () => void; children: ReactNode; phone: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -762,7 +779,7 @@ export function AlertList({ onAct, limit = 99 }: { onAct?: () => void; limit?: n
   );
 }
 
-function HqToast() {
+export function HqToast() {
   const { toast, showToast } = useHq();
   const [held, setHeld] = useState(false);
   useEffect(() => {
@@ -810,7 +827,7 @@ function HqToast() {
 }
 
 function Frame({ path }: { path: string }) {
-  const { role, density, theme, open, booking, me } = useHq();
+  const { role, density, theme, open, booking, me, setRole, flow } = useHq();
   const [first = "", ...rest] = path.split("/").slice(2);
   const layout = useLayout();
   // On wide screens the menu can be narrowed to the icon rail, and that choice is remembered.
@@ -863,25 +880,34 @@ function Frame({ path }: { path: string }) {
   if (first === "sign-in") return wrap(<SignIn />);
   // The phone app is a separate preview. On a small screen the admin below reflows instead.
   if (first === "app") return wrap(<MobileApp framed={layout !== "phone"} />);
-  if (role === "owner")
-    return wrap(
-      <OwnerPortal
-        tab={first}
-        topBar={(title: string) => (
-          <TopBar owner layout={layout === "phone" ? "phone" : "wide"} crumbs={[{ label: title }]} onSearch={() => {}} />
-        )}
-      />,
-      `hq-shell is-owner is-${layout}`,
-    );
+  // The owner role lives in its own portal now. An old saved choice moves there.
+  if (role === "owner") {
+    setTimeout(() => {
+      setRole("admin");
+      navigate("/owner?as=o2");
+    });
+    return null;
+  }
   const allowed = screen && canOpen(role, first);
-  const detail = rest[0] && rest[0] !== "new" ? (booking(rest[0])?.ref ?? rest[0]) : rest[0] === "new" ? "New" : "";
+  const detailName = () => {
+    if (first === "owners") {
+      const owner = accountById(flow, rest[0]);
+      return owner ? (rest[1] === "review" ? `${owner.name}: application` : owner.name) : rest[0];
+    }
+    if (first === "properties" && rest[0] === "l") return listingById(flow, rest[1] ?? "")?.content.title || "Listing";
+    if (first === "properties") return unitById(rest[0])?.code ?? rest[0];
+    if (first === "settings") return settingsLabel(rest[0]) || rest[0];
+    return booking(rest[0])?.ref ?? rest[0];
+  };
+  const detail = rest[0] && rest[0] !== "new" ? detailName() : rest[0] === "new" ? "New" : "";
   const crumbs = allowed
     ? [
         { label: screen.label, to: `/hq${screen.path && `/${screen.path}`}` },
         ...(detail ? [{ label: detail }] : []),
       ]
     : [{ label: "Not found" }];
-  const pageHead = allowed && !screen.bare && !detail;
+  // Settings keeps its heading in a section, so the menu of sections stays in one place.
+  const pageHead = allowed && !screen.bare && (!detail || first === "settings");
   return wrap(
     <>
       <a href="#main" className="skip-link">
