@@ -618,7 +618,7 @@ export function DesignSpec() {
         <h2>For client confirmation</h2>
         <p>Every number, claim and coordinate on the page that needs sign-off before launch.</p>
         <dl className="spec-rules">
-          {[...toConfirm, ...journeyToConfirm, ...pagesToConfirm, ...contactToConfirm].map(([name, detail]) => (
+          {[...new Map([...toConfirm, ...journeyToConfirm, ...pagesToConfirm, ...contactToConfirm] as [string, string][])].map(([name, detail]) => (
             <div key={name}>
               <dt>{name}</dt>
               <dd>{detail}</dd>

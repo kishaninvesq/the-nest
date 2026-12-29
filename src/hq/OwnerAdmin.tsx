@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Dialog, Menu } from "../controls";
+import { Menu } from "../controls";
 import { Button, Icon, IconButton } from "../nest";
-import { navigate } from "../router";
+import { navigate, useQuery } from "../router";
 import { CopyButton } from "../ui";
 import { Timeline } from "./Timeline";
 import { Thread } from "../owner/Screens";
@@ -51,7 +51,7 @@ import {
 } from "./flow";
 import { CheckLine, ListingPill, ListingPreview, OwnerIdViewer, OwnerPill } from "./flowUi";
 import { StatementSheet } from "./Money";
-import { decides, useHq, useSelected } from "./store";
+import { useHq, useSelected } from "./store";
 import { Kpi } from "./Today";
 import {
   Avatar,
@@ -59,6 +59,7 @@ import {
   ChannelBadge,
   Chip,
   Choose,
+  Confirm,
   DataTable,
   Drawer,
   Empty,
@@ -67,9 +68,11 @@ import {
   Flag,
   Input,
   PageActions,
+  Split,
   StageChip,
-  Switch,
   Tabs,
+  useRoomy,
+  useTabInView,
 } from "./ui";
 
 /* ───────────── Shared bits ───────────── */
@@ -109,7 +112,7 @@ function Thumbs({ listings }: { listings: Listing[] }) {
 
 /** Contact details stay masked until someone gives a reason. Each reveal is logged. */
 function MaskedContact({ owner }: { owner: OwnerAccount }) {
-  const { me, record } = useHq();
+  const { me, record, may } = useHq();
   const [shown, setShown] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -118,30 +121,28 @@ function MaskedContact({ owner }: { owner: OwnerAccount }) {
     <span className="masked-contact">
       <span>{shown ? owner.email : maskEmail(owner.email)}</span>
       <span>{shown ? owner.phone.replace(/•/g, "4") : owner.phone.replace(/\d(?=.{4})/g, (digit, at) => (at > 4 ? "•" : digit))}</span>
-      {!shown && (
+      {!shown && may("contacts") && (
         <button type="button" className="hq-link" onClick={() => setAsking(true)}>
           Reveal
         </button>
       )}
       {asking && (
-        <Dialog title="Reveal contact details" onClose={() => setAsking(false)}>
+        <FormPanel
+          title="Reveal contact details"
+          icon="eye"
+          submit="Reveal"
+          disabled={!reason}
+          onClose={() => setAsking(false)}
+          onSubmit={() => {
+            flow.log(owner.id, me, `Revealed the contact details. Reason: ${reason.toLowerCase()}`);
+            record(`Revealed ${owner.name}’s contact details`);
+            setShown(true);
+            setAsking(false);
+          }}
+        >
           <Choose label="Why do you need them?" value={reason} options={[{ value: "", label: "Choose a reason" }, "Calling about the application", "Urgent issue at the property", "Owner asked for a call back"]} onChange={setReason} />
           <p className="card-note">Your name and reason are written to the owner’s activity log.</p>
-          <div className="dialog-actions">
-            <Button variant="secondary" onClick={() => setAsking(false)}>Cancel</Button>
-            <Button
-              disabled={!reason}
-              onClick={() => {
-                flow.log(owner.id, me, `Revealed the contact details. Reason: ${reason.toLowerCase()}`);
-                record(`Revealed ${owner.name}’s contact details`);
-                setShown(true);
-                setAsking(false);
-              }}
-            >
-              Reveal
-            </Button>
-          </div>
-        </Dialog>
+        </FormPanel>
       )}
     </span>
   );
@@ -220,11 +221,12 @@ export function OwnersScreen({ rest }: { rest: string[] }) {
 
 function OwnersList() {
   const hq = useHq();
-  const { flow: state, bookings, expenses, role, me } = hq;
+  const { flow: state, bookings, expenses, may, opens, me } = hq;
   const asked = new URLSearchParams(window.location.search).get("view");
   const [segment, setSegment] = useState<Segment>(asked === "pending" ? "Pending approval" : "All");
   const [selected, select] = useSelected();
-  const [inviting, setInviting] = useState(false);
+  // The create menu opens the invite with ?new=1.
+  const [inviting, setInviting] = useQuery("new");
   const [suspending, setSuspending] = useState<OwnerAccount | null>(null);
   const people = state.accounts.filter((one) => one.submitted);
   const rows = people
@@ -242,9 +244,9 @@ function OwnersList() {
   const open = state.accounts.find((one) => one.id === selected);
   return (
     <div className="hq-stack">
-      {decides(role) && (
+      {may("owners.invite") && (
         <PageActions>
-          <Button onClick={() => setInviting(true)}>
+          <Button onClick={() => setInviting("1")}>
             <Icon name="plus" size={16} />
             Invite owner
           </Button>
@@ -254,7 +256,7 @@ function OwnersList() {
         <Kpi label="Active owners" value={String(people.filter((one) => one.status === "Approved").length)} note={`${people.filter((one) => one.approvedOn !== undefined && one.approvedOn > -30).length} new this month`} />
         <Kpi label="Properties live" value={String(state.listings.filter(({ status }) => status === "Live").length)} note={`${state.listings.filter(({ status }) => status === "Blocked").length} blocked`} />
         <Kpi label="Pending applications" value={String(people.filter(isPendingApp).length)} note={`${people.filter((one) => one.status === "Info requested").length} waiting on the owner`} onClick={() => setSegment("Pending approval")} />
-        <Kpi label="Listings to review" value={String(toReview(state).length)} note="New listings and edits" onClick={() => navigate("/hq/properties?view=review")} />
+        <Kpi label="Listings to review" value={String(toReview(state).length)} note="New listings and edits" onClick={opens("properties") ? () => navigate("/hq/properties?view=review") : undefined} />
       </div>
       <Tabs
         label="Owner status"
@@ -314,25 +316,26 @@ function OwnersList() {
           {
             key: "more",
             label: "",
-            cell: ({ one }) => (
-              <Menu
-                label={`More for ${one.name}`}
-                triggerClass="icon-btn"
-                options={[
-                  { label: "View as owner", meta: "Read-only, logged", onSelect: () => viewAs(one, me) },
-                  { label: "Message", onSelect: () => navigate(`/hq/owners/${one.id}/messages`) },
-                  ...(decides(role) && one.status === "Approved" ? [{ label: "Suspend…", onSelect: () => setSuspending(one) }] : []),
-                  ...(decides(role) && one.status === "Suspended" ? [{ label: "Reinstate", onSelect: () => flow.setStatus(one.id, me, "Approved") }] : []),
-                ]}
-              >
-                <Icon name="dots" size={18} />
-              </Menu>
-            ),
+            cell: ({ one }) => {
+              const options = [
+                ...(may("owners.as") ? [{ label: "View as owner", meta: "Read-only, logged", onSelect: () => viewAs(one, me) }] : []),
+                ...(may("owners.message") ? [{ label: "Message", onSelect: () => navigate(`/hq/owners/${one.id}/messages`) }] : []),
+                ...(may("owners.manage") && one.status === "Approved" ? [{ label: "Suspend…", onSelect: () => setSuspending(one) }] : []),
+                ...(may("owners.manage") && one.status === "Suspended" ? [{ label: "Reinstate", onSelect: () => flow.setStatus(one.id, me, "Approved") }] : []),
+              ];
+              return (
+                options.length > 0 && (
+                  <Menu label={`More for ${one.name}`} triggerClass="icon-btn" options={options}>
+                    <Icon name="dots" size={18} />
+                  </Menu>
+                )
+              );
+            },
           },
         ]}
       />
       {open && <OwnerInspector owner={open} onClose={() => select("")} />}
-      {inviting && <InviteOwner onClose={() => setInviting(false)} />}
+      {inviting && may("owners.invite") && <InviteOwner onClose={() => setInviting("")} />}
       {suspending && <SuspendDialog owner={suspending} onClose={() => setSuspending(null)} />}
     </div>
   );
@@ -342,33 +345,145 @@ function SuspendDialog({ owner, onClose }: { owner: OwnerAccount; onClose: () =>
   const { me, showToast } = useHq();
   const [reason, setReason] = useState("");
   return (
-    <Dialog title={`Suspend ${owner.name}?`} className="is-danger" onClose={onClose}>
+    <FormPanel
+      title={`Suspend ${owner.name}?`}
+      icon="lock"
+      submit="Suspend owner"
+      cancel="Go back"
+      danger
+      disabled={!reason.trim()}
+      onClose={onClose}
+      onSubmit={() => {
+        flow.setStatus(owner.id, me, "Suspended", reason.trim());
+        showToast({ message: `${owner.name} suspended. Their listings are off sale.` });
+        onClose();
+      }}
+    >
       <p>Their live listings come off sale and payouts are held. Booked guests keep their stays. You can reinstate them at any time.</p>
       <Input label="Reason (the owner sees this)">{(id) => <textarea id={id} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />}</Input>
-      <div className="dialog-actions">
-        <Button variant="secondary" onClick={onClose}>Go back</Button>
-        <Button
-          variant="danger"
-          disabled={!reason.trim()}
-          onClick={() => {
-            flow.setStatus(owner.id, me, "Suspended", reason.trim());
-            showToast({ message: `${owner.name} suspended. Their listings are off sale.` });
-            onClose();
-          }}
-        >
-          Suspend owner
-        </Button>
-      </div>
-    </Dialog>
+        </FormPanel>
+  );
+}
+
+/** An owner’s homes as short rows: photo, name and where the listing is. */
+export function HomeRows({ listings, onGo = navigate }: { listings: Listing[]; onGo?: (to: string) => void }) {
+  const { flow: state, opens } = useHq();
+  if (!listings.length) return <p className="card-note">No properties yet.</p>;
+  return (
+    <ul className="mini-listings">
+      {listings.map((one) => (
+        <li key={one.id}>
+          <button type="button" disabled={!opens("properties")} onClick={() => onGo(listingLink(one, state))}>
+            {one.content.photos[0] && <img src={photoSrc(one.content.photos[0].src)} alt="" />}
+            <span>
+              <strong>{one.content.title || "Untitled"}</strong>
+              <small>{one.unitId ? unitById(one.unitId).code : one.content.building}</small>
+            </span>
+            <ListingPill status={one.status} pending={one.pending?.state} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** A few stays as rows: who, which home, when, and what it comes to. */
+export function StayRows({ stays, empty, withUnit = true }: { stays: Booking[]; empty: string; withUnit?: boolean }) {
+  const { opens, setOpen } = useHq();
+  if (!stays.length) return <p className="card-note">{empty}</p>;
+  return (
+    <ul className="recent-list">
+      {stays.map((one) => (
+        <li key={one.ref}>
+          <button type="button" disabled={!opens("bookings")} onClick={() => setOpen({ ref: one.ref, list: stays.map(({ ref }) => ref) })}>
+            <strong>{one.guest}</strong>
+            <span>
+              {withUnit && `${unitById(one.unit).code} · `}
+              {shortDay(one.start)} → {shortDay(endOf(one))}
+            </span>
+          </button>
+          <span className="end">{aed(totalOf(one))}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** The next few guests, soonest first. */
+export const nextStays = (bookings: Booking[], units: string[], count = 4) =>
+  bookings
+    .filter((one) => units.includes(one.unit) && isSale(one) && one.state === "active" && one.start >= 0)
+    .sort((a, b) => a.start - b.start)
+    .slice(0, count);
+
+/** Asks first, then takes a home off for good. */
+export function RemoveHomeForm({ listing, onClose }: { listing: Listing; onClose: () => void }) {
+  const { me, bookings, showToast, record } = useHq();
+  const name = listing.content.title || "Untitled listing";
+  const due = listing.unitId ? nextStays(bookings, [listing.unitId], Infinity).length : 0;
+  return (
+    <Confirm
+      title={`Remove ${name}?`}
+      action="Remove home"
+      panel="trash"
+      danger
+      onClose={onClose}
+      onConfirm={() => {
+        const undo = flow.removeListing(listing.id, me);
+        record(`Removed ${name}`);
+        showToast({ message: `${name} removed`, action: { label: "Undo", run: undo } });
+        onClose();
+      }}
+    >
+      <p>It comes off sale on every channel and leaves your lists. Its bookings, statements and documents are kept.</p>
+      {due > 0 && (
+        <p className="inline-note tone-warning">
+          <Icon name="alert" size={16} />
+          {plural(due, "booked stay")} {due === 1 ? "is" : "are"} still to come. {due === 1 ? "It goes" : "They go"} ahead unless you cancel {due === 1 ? "it" : "them"}.
+        </p>
+      )}
+    </Confirm>
+  );
+}
+/** The button that does it, or puts back a home that was removed. */
+export function RemoveHome({ listing }: { listing: Listing }) {
+  const { me, may, showToast, record } = useHq();
+  const [asking, setAsking] = useState(false);
+  if (!may("properties.delete")) return null;
+  const name = listing.content.title || "Untitled listing";
+  if (listing.status === "Archived")
+    return (
+      <Button
+        variant="secondary"
+        onClick={() => {
+          flow.restoreListing(listing.id, me);
+          record(`Put ${name} back`);
+          showToast({ message: listing.unitId ? `${name} is back, and still off sale. Unblock it when it’s ready.` : `${name} is a draft again.` });
+        }}
+      >
+        <Icon name="check" size={16} />
+        Put it back
+      </Button>
+    );
+  return (
+    <>
+      <Button variant="danger" onClick={() => setAsking(true)}>
+        <Icon name="trash" size={16} />
+        Remove home
+      </Button>
+      {asking && <RemoveHomeForm listing={listing} onClose={() => setAsking(false)} />}
+    </>
   );
 }
 
 function OwnerInspector({ owner, onClose }: { owner: OwnerAccount; onClose: () => void }) {
-  const { flow: state, bookings, me, setOpen } = useHq();
+  const { flow: state, bookings, me, may } = useHq();
   const listings = listingsOf(state, owner.id);
   const units = unitsOf(state, owner.id);
   const last = bookings.filter((one) => units.includes(one.unit) && isSale(one) && one.start < 0).sort((a, b) => b.start - a.start).slice(0, 5);
   const gaps = appGaps(owner.app);
+  const go = (to: string) => {
+    onClose();
+    navigate(to);
+  };
   return (
     <Drawer
       lead={<Avatar name={owner.name} size={40} />}
@@ -376,14 +491,16 @@ function OwnerInspector({ owner, onClose }: { owner: OwnerAccount; onClose: () =
       sub={`${owner.app.about.type} · ${owner.mode} · since ${joined(owner)}`}
       status={<OwnerPill status={owner.status} />}
       onClose={onClose}
-      onFull={() => navigate(`/hq/owners/${owner.id}`)}
+      onFull={() => go(`/hq/owners/${owner.id}`)}
       footer={
         <>
-          <Button variant="secondary" onClick={() => viewAs(owner, me)}>
-            <Icon name="eye" size={16} />
-            View as owner
-          </Button>
-          <Button onClick={() => navigate(`/hq/owners/${owner.id}`)}>Open owner</Button>
+          {may("owners.as") && (
+            <Button variant="secondary" onClick={() => viewAs(owner, me)}>
+              <Icon name="eye" size={16} />
+              View as owner
+            </Button>
+          )}
+          <Button onClick={() => go(`/hq/owners/${owner.id}`)}>Open owner</Button>
         </>
       }
     >
@@ -393,42 +510,9 @@ function OwnerInspector({ owner, onClose }: { owner: OwnerAccount; onClose: () =
         <CheckLine ok={!owner.app.payout.later && !gaps.payout.length} warn>Bank</CheckLine>
       </ul>
       <h3 className="drawer-sub">Properties</h3>
-      {listings.length ? (
-        <ul className="mini-listings">
-          {listings.map((one) => (
-            <li key={one.id}>
-              <button type="button" onClick={() => navigate(one.unitId && !one.pending ? `/hq/properties/${one.unitId}` : `/hq/properties/l/${one.id}`)}>
-                {one.content.photos[0] && <img src={photoSrc(one.content.photos[0].src)} alt="" />}
-                <span>
-                  <strong>{one.content.title || "Untitled"}</strong>
-                  <small>{one.unitId ? unitById(one.unitId).code : one.content.building}</small>
-                </span>
-                <ListingPill status={one.status} pending={one.pending?.state} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="card-note">No properties yet.</p>
-      )}
+      <HomeRows listings={listings} onGo={go} />
       <h3 className="drawer-sub">Last 5 bookings</h3>
-      {last.length ? (
-        <ul className="recent-list">
-          {last.map((one) => (
-            <li key={one.ref}>
-              <button type="button" onClick={() => setOpen({ ref: one.ref })}>
-                <strong>{one.guest}</strong>
-                <span>
-                  {unitById(one.unit).code} · {shortDay(one.start)}
-                </span>
-              </button>
-              <span className="end">{aed(totalOf(one))}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="card-note">No bookings yet.</p>
-      )}
+      <StayRows stays={last} empty="No bookings yet." />
       <h3 className="drawer-sub">Payouts</h3>
       <Facts rows={[["Bank", owner.app.payout.later ? "Not added yet" : `${owner.app.payout.bank} · ${maskIban(owner.app.payout.iban)}`], ["Next payout", units.length ? "10 Jan 2027" : "—"]]} />
     </Drawer>
@@ -436,26 +520,33 @@ function OwnerInspector({ owner, onClose }: { owner: OwnerAccount; onClose: () =
 }
 
 /* ───────────── Application review ───────────── */
+/** Moves to a part of a long panel. */
+function goToPart(id: string) {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+}
 function ApplicationReview({ id }: { id: string }) {
   const hq = useHq();
-  const { flow: state, me, role, record, showToast } = hq;
+  const { flow: state, me, may, record, showToast } = hq;
+  const can = may("owners.approve");
   const owner = accountById(state, id);
   const [dialog, setDialog] = useState<"" | "info" | "reject">("");
   const [done, setDone] = useState(false);
+  const roomy = useRoomy();
   useEffect(() => {
-    if (owner && decides(role)) flow.startReview(id, me);
+    if (owner && can) flow.startReview(id, me);
   }, [id]);
   if (!owner) return <Empty title="There’s no owner with that number." />;
   const { app } = owner;
   const gaps = appGaps(app);
   const checks = owner.review.checks;
   const allChecked = reviewChecks.every(([key]) => checks[key]);
-  const can = decides(role);
   const open = owner.status === "Applied" || owner.status === "In review" || owner.status === "Info requested";
   const section = (key: (typeof appSteps)[number][0], children: ReactNode) => {
     const label = appSteps.find(([step]) => step === key)![1];
     const ok = !gaps[key].length;
     return (
+      <div id={`part-${key}`} className="review-part">
       <Card
         title={
           <>
@@ -477,40 +568,73 @@ function ApplicationReview({ id }: { id: string }) {
         )}
         {children}
       </Card>
+      </div>
     );
   };
+  const activity = (
+    <Card title="Activity">
+      <ActivityList ownerId={owner.id} limit={roomy ? 3 : 6} />
+    </Card>
+  );
   const reveal = (side: string) => (reason: string) => {
     flow.log(owner.id, me, `Viewed the ${app.identity.kind} (${side.toLowerCase()}). Reason: ${reason.toLowerCase()}`);
     record(`Viewed ${owner.name}’s ID. Reason: ${reason.toLowerCase()}`);
   };
   return (
-    <div className="hq-stack">
-      <div className="detail-head review-head">
-        <Avatar name={owner.name} size={48} />
-        <div>
-          <h2>Application: {owner.name}</h2>
-          <p>
-            {app.about.type === "Company" ? `${app.about.company} · ` : ""}
-            <Flag code={owner.country} /> Applied {owner.appliedOn !== undefined ? fullDay(owner.appliedOn) : "—"}
-          </p>
-        </div>
-        <OwnerPill status={owner.status} />
-        <Button variant="secondary" onClick={() => navigate("/hq/owners")}>All owners</Button>
-      </div>
+    <Split
+      side={
+        <>
+          <div className="detail-head review-head">
+            <Avatar name={owner.name} size={48} />
+            <div>
+              <h2>Application: {owner.name}</h2>
+              <p>
+                {app.about.type === "Company" ? `${app.about.company} · ` : ""}
+                <Flag code={owner.country} /> Applied {owner.appliedOn !== undefined ? fullDay(owner.appliedOn) : "—"}
+              </p>
+            </div>
+            <OwnerPill status={owner.status} />
+          </div>
+          {roomy && (
+            <>
+              <nav className="part-list" aria-label="Parts of the application">
+                {appSteps
+                  .filter(([key]) => key !== "review")
+                  .map(([key, label]) => {
+                    const ok = !gaps[key].length;
+                    return (
+                      <button key={key} type="button" onClick={() => goToPart(`part-${key}`)}>
+                        {label}
+                        <span className={ok ? "tone-success" : "tone-warning"}>
+                          <Icon name={ok ? "check" : "alert"} size={15} />
+                          <span className="sr-only">{ok ? "Complete" : "Something is missing"}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+              </nav>
+              {activity}
+            </>
+          )}
+        </>
+      }
+    >
       {done && (
         <div className="request-card tone-success" role="status">
           <Icon name="check" size={18} />
           <div>
             <strong>{owner.name} is approved.</strong>
-            <p>We’ve sent the welcome email and WhatsApp. Set the management mode now, or later on the owner page.</p>
-            <div className="mode-choice">
-              {(["Fully managed", "Self-managed"] as Mode[]).map((mode) => (
-                <button key={mode} type="button" className={`choice ${owner.mode === mode ? "is-on" : ""}`} aria-pressed={owner.mode === mode} onClick={() => flow.setMode(owner.id, me, mode)}>
-                  <strong>{mode}</strong>
-                  <small>{modeHint[mode]}</small>
-                </button>
-              ))}
-            </div>
+            <p>We’ve sent the welcome email and WhatsApp.{may("owners.manage") && " Set the management mode now, or later on the owner page."}</p>
+            {may("owners.manage") && (
+              <div className="mode-choice">
+                {(["Fully managed", "Self-managed"] as Mode[]).map((mode) => (
+                  <button key={mode} type="button" className={`choice ${owner.mode === mode ? "is-on" : ""}`} aria-pressed={owner.mode === mode} onClick={() => flow.setMode(owner.id, me, mode)}>
+                    <strong>{mode}</strong>
+                    <small>{modeHint[mode]}</small>
+                  </button>
+                ))}
+              </div>
+            )}
             <Button onClick={() => navigate(`/hq/owners/${owner.id}`)}>Open owner</Button>
           </div>
         </div>
@@ -599,27 +723,15 @@ function ApplicationReview({ id }: { id: string }) {
                 {!allChecked && <small>Tick every check to approve.</small>}
               </div>
             ) : (
-              <p className="card-note">{can ? `Decision made: ${owner.status}.` : "Only the general manager can decide on applications."}</p>
+              <p className="card-note">{can ? `Decision made: ${owner.status}.` : "Your role can’t decide on applications."}</p>
             )}
           </Card>
-          <Card title="Activity">
-            <ul className="activity-list">
-              {state.activity
-                .filter((one) => one.ownerId === owner.id)
-                .slice(0, 6)
-                .map((one) => (
-                  <li key={one.id}>
-                    <strong>{one.who}</strong> {one.what}
-                    <small>{one.when}</small>
-                  </li>
-                ))}
-            </ul>
-          </Card>
+          {!roomy && activity}
         </aside>
       </div>
       {dialog === "info" && <RequestInfo owner={owner} onClose={() => setDialog("")} />}
       {dialog === "reject" && <RejectOwner owner={owner} onClose={() => setDialog("")} />}
-    </div>
+    </Split>
   );
 }
 
@@ -630,7 +742,19 @@ function RequestInfo({ owner, onClose }: { owner: OwnerAccount; onClose: () => v
   const [message, setMessage] = useState("");
   const text = message || (items.length ? `Please send us ${items.map((one) => one.replace(/^Your /, "your ").replace(/^The /, "the ").replace(/^A /, "a ")).join(" and ")}.` : "");
   return (
-    <Dialog title="Request more information" onClose={onClose}>
+    <FormPanel
+      title="Request more information"
+      icon="chat"
+      sub={owner.name}
+      submit="Send request"
+      disabled={!items.length || !text.trim()}
+      onClose={onClose}
+      onSubmit={() => {
+        flow.requestInfo(owner.id, me, items, text.trim());
+        showToast({ message: `Asked ${owner.name} for more information` });
+        onClose();
+      }}
+    >
       <fieldset className="tick-list">
         <legend>What’s needed?</legend>
         {infoItems.map(([label]) => (
@@ -643,20 +767,7 @@ function RequestInfo({ owner, onClose }: { owner: OwnerAccount; onClose: () => v
       <Input label="Message to the owner" hint="Be specific and kind. They get it by email and WhatsApp, with a link to the right step.">
         {(id) => <textarea id={id} rows={3} value={text} onChange={(event) => setMessage(event.target.value)} />}
       </Input>
-      <div className="dialog-actions">
-        <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button
-          disabled={!items.length || !text.trim()}
-          onClick={() => {
-            flow.requestInfo(owner.id, me, items, text.trim());
-            showToast({ message: `Asked ${owner.name} for more information` });
-            onClose();
-          }}
-        >
-          Send request
-        </Button>
-      </div>
-    </Dialog>
+        </FormPanel>
   );
 }
 
@@ -665,27 +776,27 @@ function RejectOwner({ owner, onClose }: { owner: OwnerAccount; onClose: () => v
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   return (
-    <Dialog title={`Reject ${owner.name}’s application?`} className="is-danger" onClose={onClose}>
+    <FormPanel
+      title="Reject this application?"
+      icon="close"
+      sub={owner.name}
+      submit="Reject application"
+      cancel="Go back"
+      danger
+      disabled={!reason || !message.trim()}
+      onClose={onClose}
+      onSubmit={() => {
+        flow.reject(owner.id, me, reason, message.trim());
+        showToast({ message: `${owner.name}’s application rejected` });
+        onClose();
+        navigate("/hq/owners");
+      }}
+    >
       <Choose label="Reason" value={reason} options={[{ value: "", label: "Choose a reason" }, ...rejectReasons]} onChange={setReason} />
       <Input label="Message to the owner" hint="In plain words. They can reply through their portal.">
         {(id) => <textarea id={id} rows={3} value={message} onChange={(event) => setMessage(event.target.value)} />}
       </Input>
-      <div className="dialog-actions">
-        <Button variant="secondary" onClick={onClose}>Go back</Button>
-        <Button
-          variant="danger"
-          disabled={!reason || !message.trim()}
-          onClick={() => {
-            flow.reject(owner.id, me, reason, message.trim());
-            showToast({ message: `${owner.name}’s application rejected` });
-            onClose();
-            navigate("/hq/owners");
-          }}
-        >
-          Reject application
-        </Button>
-      </div>
-    </Dialog>
+        </FormPanel>
   );
 }
 
@@ -702,30 +813,58 @@ const detailTabs = [
 ] as const;
 function OwnerDetail({ id, tab }: { id: string; tab: string }) {
   const hq = useHq();
-  const { flow: state, bookings, expenses, me, role, setOpen, open, showToast, record, statementSteps } = hq;
+  const { flow: state, bookings, expenses, me, may, opens, setOpen, open, record, statementSteps, showToast } = hq;
+  const start = useStartListing();
   const owner = accountById(state, id);
   const [suspending, setSuspending] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const nav = useTabInView<HTMLElement>(tab);
   if (!owner) return <Empty title="There’s no owner with that number." />;
   const current = detailTabs.find(([key]) => key === tab) ?? detailTabs[0];
   const listings = listingsOf(state, owner.id);
   const units = unitsOf(state, owner.id);
   const legacy = legacyOf(state, owner);
   const month = statementFor(bookings, legacy, 0, expenses);
+  const adds = may("properties.add") && owner.status === "Approved";
+  const kept = listings.filter(({ status }) => status !== "Archived");
   const ytd = [1, 2].reduce((sum, back) => sum + statementFor(bookings, legacy, back, expenses).net, 0);
   const now = performance(bookings, monthStart(0), monthStart(-1), (one) => units.includes(one.unit), Math.max(1, units.length));
   const rating = units.length ? units.reduce((sum, unit) => sum + unitById(unit).rating, 0) / units.length : 0;
   const stays = bookings.filter((one) => units.includes(one.unit) && isSale(one)).sort((a, b) => a.start - b.start);
   const unread = state.messages.filter((one) => one.ownerId === owner.id && one.from === "owner" && !one.seen).length;
+  const homes = opens("properties") ? listings : [];
   const todo: [string, string][] = [
-    ...listings.filter((one) => toReview(state).includes(one)).map((one): [string, string] => [`Review ${one.content.title}`, `/hq/properties/l/${one.id}`]),
-    ...listings
+    ...homes.filter((one) => toReview(state).includes(one)).map((one): [string, string] => [`Review ${one.content.title}`, `/hq/properties/l/${one.id}`]),
+    ...homes
       .filter((one) => (permitDays(one.content) ?? 99) < 60 && one.status !== "Draft")
       .map((one): [string, string] => [`Permit for ${one.content.title} ${(permitDays(one.content) ?? 0) < 0 ? "has expired" : `expires in ${permitDays(one.content)} days`}`, `/hq/properties/l/${one.id}`]),
     ...(owner.app.payout.later ? [["Bank details missing before the first payout", `/hq/owners/${owner.id}/payouts`] as [string, string]] : []),
     ...(unread ? [[`${plural(unread, "unread message")}`, `/hq/owners/${owner.id}/messages`] as [string, string]] : []),
   ];
+  const active = owner.status === "Approved" || owner.status === "Suspended";
+  const more = [
+    ...(may("owners.manage")
+      ? [
+          ...(["Fully managed", "Self-managed"] as Mode[])
+            .filter((mode) => mode !== owner.mode)
+            .map((mode) => ({ label: `Switch to ${mode.toLowerCase()}`, meta: modeHint[mode], onSelect: () => (flow.setMode(owner.id, me, mode), showToast({ message: `${owner.name} is now ${mode.toLowerCase()}` })) })),
+          ...(owner.status === "Approved" ? [{ label: "Suspend…", onSelect: () => setSuspending(true) }] : []),
+          ...(owner.status === "Suspended" ? [{ label: "Reinstate", onSelect: () => flow.setStatus(owner.id, me, "Approved") }] : []),
+          ...(isPendingApp(owner) || owner.status === "Info requested" ? [{ label: "Open the application", onSelect: () => navigate(`/hq/owners/${owner.id}/review`) }] : []),
+        ]
+      : []),
+    ...(may("owners.close") && active ? [{ label: "Close account…", meta: "Ends the agreement, keeps records", onSelect: () => setClosing(true) }] : []),
+  ];
+  const go = (key: string) => navigate(`/hq/owners/${owner.id}${key && `/${key}`}`);
+  const showAll = (key: string, label: string) => (
+    <button type="button" className="hq-link" onClick={() => go(key)}>
+      {label}
+    </button>
+  );
   return (
-    <div className="hq-stack">
+    <Split
+      side={
+        <>
       <div className="detail-head owner-detail-head">
         <Avatar name={owner.name} size={56} />
         <div>
@@ -738,34 +877,26 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
           <MaskedContact owner={owner} />
         </div>
         <div className="detail-actions">
-          <Button variant="secondary" onClick={() => navigate(`/hq/owners/${owner.id}/messages`)}>
-            <Icon name="chat" size={16} />
-            Message
-          </Button>
-          <Button variant="secondary" onClick={() => viewAs(owner, me)}>
-            <Icon name="eye" size={16} />
-            View as owner
-          </Button>
-          {decides(role) && (
-            <Menu
-              label={`More for ${owner.name}`}
-              triggerClass="icon-btn"
-              options={[
-                ...(["Fully managed", "Self-managed"] as Mode[])
-                  .filter((mode) => mode !== owner.mode)
-                  .map((mode) => ({ label: `Switch to ${mode.toLowerCase()}`, meta: modeHint[mode], onSelect: () => (flow.setMode(owner.id, me, mode), showToast({ message: `${owner.name} is now ${mode.toLowerCase()}` })) })),
-                ...(owner.status === "Approved" ? [{ label: "Suspend…", onSelect: () => setSuspending(true) }] : []),
-                ...(owner.status === "Suspended" ? [{ label: "Reinstate", onSelect: () => flow.setStatus(owner.id, me, "Approved") }] : []),
-                ...(owner.status === "Approved" || owner.status === "Suspended" ? [{ label: "Close account", meta: "Ends the agreement, keeps records", onSelect: () => flow.setStatus(owner.id, me, "Closed") }] : []),
-                ...(isPendingApp(owner) || owner.status === "Info requested" ? [{ label: "Open the application", onSelect: () => navigate(`/hq/owners/${owner.id}/review`) }] : []),
-              ]}
-            >
+          {may("owners.message") && (
+            <Button variant="secondary" onClick={() => navigate(`/hq/owners/${owner.id}/messages`)}>
+              <Icon name="chat" size={16} />
+              Message
+            </Button>
+          )}
+          {may("owners.as") && (
+            <Button variant="secondary" onClick={() => viewAs(owner, me)}>
+              <Icon name="eye" size={16} />
+              View as owner
+            </Button>
+          )}
+          {more.length > 0 && (
+            <Menu label={`More for ${owner.name}`} triggerClass="icon-btn" options={more}>
               <Icon name="dots" size={18} />
             </Menu>
           )}
         </div>
       </div>
-      <nav className="hq-tabs" aria-label="Owner sections">
+      <nav ref={nav} className="hq-tabs" aria-label="Owner sections">
         {detailTabs.map(([key, label]) => (
           <a
             key={key}
@@ -773,7 +904,7 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
             aria-current={current[0] === key ? "page" : undefined}
             onClick={(event) => {
               event.preventDefault();
-              navigate(`/hq/owners/${owner.id}${key && `/${key}`}`);
+              go(key);
             }}
           >
             {label}
@@ -781,6 +912,9 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
           </a>
         ))}
       </nav>
+        </>
+      }
+    >
       {current[0] === "" && (
         <>
           <div className="kpi-row">
@@ -790,44 +924,40 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
             <Kpi label="Rating" value={rating ? rating.toFixed(1) : "—"} note="Across their units" />
           </div>
           <div className="hq-grid">
-            <Card className="span-5" title={<>To do <span className="count">{todo.length}</span></>}>
-              {todo.length ? (
-                <ul className="todo-list">
-                  {todo.map(([text, to]) => (
-                    <li key={text} className="tone-warning">
-                      <Icon name="alert" size={16} />
-                      <p>{text}</p>
-                      <Button variant="secondary" onClick={() => navigate(to)}>Open</Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hq-empty">Nothing waiting for this owner.</p>
-              )}
-            </Card>
-            <Card className="span-7" title="Recent activity" action={<button type="button" className="hq-link" onClick={() => navigate(`/hq/owners/${owner.id}/activity`)}>All activity</button>}>
-              <ActivityList ownerId={owner.id} limit={6} />
-            </Card>
+            <div className="span-7 hq-stack">
+              <Card title={<>To do <span className="count">{todo.length}</span></>}>
+                {todo.length ? (
+                  <ul className="todo-list">
+                    {todo.map(([text, to]) => (
+                      <li key={text} className="tone-warning">
+                        <Icon name="alert" size={16} />
+                        <p>{text}</p>
+                        <Button variant="secondary" onClick={() => navigate(to)}>Open</Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="card-note">Nothing waiting for this owner.</p>
+                )}
+              </Card>
+              <Card title="Next stays" action={stays.length > 0 && showAll("bookings", "All bookings")}>
+                <StayRows stays={nextStays(bookings, units)} empty="Nobody is booked to arrive yet." />
+              </Card>
+            </div>
+            <div className="span-5 hq-stack">
+              <Card title={<>Homes <span className="count">{listings.length}</span></>} action={listings.length > 0 && showAll("properties", "All homes")}>
+                <HomeRows listings={listings.slice(0, 4)} />
+              </Card>
+              <Card title="Recent activity" action={showAll("activity", "All activity")}>
+                <ActivityList ownerId={owner.id} limit={4} />
+              </Card>
+            </div>
           </div>
         </>
       )}
       {current[0] === "properties" && (
         <>
-          {decides(role) && owner.status === "Approved" && (
-            <PageActions>
-              <Button
-                onClick={() => {
-                  const draft = flow.createListing(owner.id, me);
-                  showToast({ message: `Draft started for ${owner.name}. Fill it in from their portal.` });
-                  navigate(`/owner/properties/${draft}/edit/basics?as=${owner.id}&edit=1`);
-                }}
-              >
-                <Icon name="plus" size={16} />
-                Add property for this owner
-              </Button>
-            </PageActions>
-          )}
-          {listings.length ? <ListingGrid listings={listings} /> : <Empty title="No properties yet." />}
+          {listings.length > 0 || adds ? <ListingGrid listings={listings} onAdd={adds ? () => start(owner) : undefined} /> : <Empty title="No properties yet." />}
         </>
       )}
       {current[0] === "bookings" && (
@@ -873,7 +1003,7 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
                   );
                 })}
               </ul>
-              <Button variant="secondary" onClick={() => navigate("/hq/payouts")}>Open payouts</Button>
+              {opens("payouts") && <Button variant="secondary" onClick={() => navigate("/hq/payouts")}>Open payouts</Button>}
             </Card>
             <Card title="Bank details">
               <Facts rows={[["Bank", owner.app.payout.bank || "—"], ["Holder", owner.app.payout.holder || "—"], ["IBAN", <span className="mono">{maskIban(owner.app.payout.iban)}</span>]]} />
@@ -927,17 +1057,47 @@ function OwnerDetail({ id, tab }: { id: string; tab: string }) {
         </div>
       )}
       {current[0] === "messages" && (
-        <Card title={`Messages with ${owner.name}`}>
-          <Thread ownerId={owner.id} side="team" author={me} />
-        </Card>
+        <div className="hq-grid">
+          <Card className="span-8" title={`Messages with ${owner.name}`}>
+            <Thread ownerId={owner.id} side="team" author={me} readOnly={!may("owners.message")} />
+          </Card>
+          <div className="span-4 hq-stack">
+            <Card title="Their homes">
+              <HomeRows listings={listings} />
+            </Card>
+            <Card title="Next stays">
+              <StayRows stays={nextStays(bookings, units, 3)} empty="Nobody is booked to arrive yet." />
+            </Card>
+          </div>
+        </div>
       )}
       {current[0] === "activity" && (
-        <Card title="Audit log">
+        <Card title="Audit log" className="is-log">
           <ActivityList ownerId={owner.id} limit={50} />
         </Card>
       )}
       {suspending && <SuspendDialog owner={owner} onClose={() => setSuspending(false)} />}
-    </div>
+      {closing && (
+        <Confirm
+          title={`Close ${owner.name}’s account?`}
+          action="Close account"
+          panel="trash"
+          danger
+          onClose={() => setClosing(false)}
+          onConfirm={() => {
+            const undo = flow.closeAccount(owner.id, me);
+            record(`Closed the owner account of ${owner.name}`);
+            showToast({ message: `${owner.name}’s account is closed`, action: { label: "Undo", run: undo } });
+            setClosing(false);
+          }}
+        >
+          <p>
+            This ends the agreement. {kept.length > 0 && `${plural(kept.length, "home")} ${kept.length === 1 ? "comes" : "come"} off sale. `}
+            Booked guests keep their stays, and statements and documents are kept.
+          </p>
+        </Confirm>
+      )}
+    </Split>
   );
 }
 function ActivityList({ ownerId, limit }: { ownerId: string; limit: number }) {
@@ -957,22 +1117,24 @@ function ActivityList({ ownerId, limit }: { ownerId: string; limit: number }) {
 }
 
 /* ───────────── All properties, every owner ───────────── */
-const propertyViews = ["All", "Live", "Listings to review", "Changes requested", "Paused", "Blocked", "Drafts"] as const;
+const propertyViews = ["All", "Live", "To review", "Changes requested", "Paused", "Blocked", "Drafts", "Archived"] as const;
 type PropertyView = (typeof propertyViews)[number];
 const inPropertyView = (state: ReturnType<typeof useHq>["flow"]): Record<PropertyView, (one: Listing) => boolean> => ({
   All: (one) => one.status !== "Archived",
   Live: (one) => one.status === "Live",
-  "Listings to review": (one) => toReview(state).includes(one),
+  "To review": (one) => toReview(state).includes(one),
   "Changes requested": (one) => one.status === "Changes requested" || one.pending?.state === "Changes requested",
   Paused: (one) => one.status === "Paused",
   Blocked: (one) => one.status === "Blocked",
   Drafts: (one) => one.status === "Draft",
+  // Homes that were removed. Each can be put back from its panel.
+  Archived: (one) => one.status === "Archived",
 });
 export const listingLink = (one: Listing, state: ReturnType<typeof useHq>["flow"]) =>
   one.unitId && !toReview(state).includes(one) && one.status !== "Changes requested" && !one.pending ? `/hq/properties/${one.unitId}` : `/hq/properties/l/${one.id}`;
 
-function ListingGrid({ listings }: { listings: Listing[] }) {
-  const { flow: state, bookings } = useHq();
+function ListingGrid({ listings, onAdd }: { listings: Listing[]; onAdd?: () => void }) {
+  const { flow: state, bookings, opens } = useHq();
   return (
     <ul className="unit-cards listing-cards">
       {listings.map((one) => {
@@ -981,7 +1143,7 @@ function ListingGrid({ listings }: { listings: Listing[] }) {
         const days = permitDays(one.content);
         return (
           <li key={one.id}>
-            <button type="button" onClick={() => navigate(listingLink(one, state))}>
+            <button type="button" disabled={!opens("properties")} onClick={() => navigate(listingLink(one, state))}>
               <span className="unit-photo">
                 {one.content.photos[0] ? <img src={photoSrc(one.content.photos[0].src)} alt="" /> : <span className="unit-photo-empty" />}
                 <span className="unit-photo-text">
@@ -1020,43 +1182,134 @@ function ListingGrid({ listings }: { listings: Listing[] }) {
           </li>
         );
       })}
+      {onAdd && (
+        <li className="is-new">
+          <button type="button" onClick={onAdd}>
+            <Icon name="plus" size={22} />
+            <strong>Add property</strong>
+            <span>Start a listing for this owner.</span>
+          </button>
+        </li>
+      )}
     </ul>
   );
 }
 
+/** Starts a home for an owner. The listing is filled in on their side, step by step. */
+function useStartListing() {
+  const { me, showToast } = useHq();
+  return (owner: OwnerAccount) => {
+    const draft = flow.createListing(owner.id, me);
+    showToast({ message: `Draft started for ${owner.name}. Fill it in from their portal.` });
+    navigate(`/owner/properties/${draft}/edit/basics?as=${owner.id}&edit=1`);
+  };
+}
+function AddProperty({ onClose }: { onClose: () => void }) {
+  const { flow: state } = useHq();
+  const start = useStartListing();
+  const owners = state.accounts.filter(({ status }) => status === "Approved");
+  const [id, setId] = useState("");
+  const chosen = owners.find((one) => one.id === id);
+  return (
+    <FormPanel title="Add property" sub="First, whose home is it?" submit="Start the listing" disabled={!chosen} onClose={onClose} onSubmit={() => chosen && start(chosen)}>
+      <fieldset className="owner-choice">
+        <legend className="sr-only">Owner</legend>
+        {owners.map((one) => (
+          <label key={one.id} className={`choice ${one.id === id ? "is-on" : ""}`}>
+            <input type="radio" name="property-owner" checked={one.id === id} onChange={() => setId(one.id)} />
+            <Avatar name={one.name} size={32} />
+            <span className="cell-two">
+              <span>{one.name}</span>
+              <span>
+                {plural(listingsOf(state, one.id).filter(({ status }) => status !== "Archived").length, "home")} · {one.mode}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="card-note">Next come nine short steps: the basics, photos, price, permit and so on. The owner sees the draft too.</p>
+    </FormPanel>
+  );
+}
+
 export function AllProperties() {
-  const { flow: state, bookings } = useHq();
+  const { flow: state, bookings, may } = useHq();
   const asked = new URLSearchParams(window.location.search).get("view");
-  const [view, setView] = useState<PropertyView>(asked === "review" ? "Listings to review" : "All");
-  const [layout, setLayout] = useState<"Grid" | "List">("Grid");
-  const [owner, setOwner] = useState("");
-  const [grouped, setGrouped] = useState(false);
+  const [view, setView] = useState<PropertyView>(asked === "review" ? "To review" : "All");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  /** One owner’s homes, every owner under their own heading, or simply all of them. */
+  const [owner, setOwner] = useState<"" | "each" | OwnerAccount["id"]>("");
+  const [term, setTerm] = useState("");
+  // The create menu opens the form with ?new=1.
+  const [adding, setAdding] = useQuery("new");
   const tests = inPropertyView(state);
-  const rows = state.listings.filter(tests[view]).filter((one) => !owner || one.ownerId === owner);
+  const nameOf = (one: Listing) => accountById(state, one.ownerId)?.name ?? "";
+  const wanted = term.trim().toLowerCase();
+  const rows = state.listings
+    .filter(tests[view])
+    .filter((one) => !owner || owner === "each" || one.ownerId === owner)
+    .filter((one) =>
+      [one.content.title, one.content.building, one.content.unitNumber, one.unitId && unitById(one.unitId).code, nameOf(one)].join(" ").toLowerCase().includes(wanted),
+    );
+  const count = (one: PropertyView) => state.listings.filter(tests[one]).length;
   const owners = state.accounts.filter((one) => state.listings.some((listing) => listing.ownerId === one.id));
-  const groups = grouped
+  const groups = owner === "each"
     ? owners.filter((one) => rows.some(({ ownerId }) => ownerId === one.id)).map((one) => [one.name, rows.filter(({ ownerId }) => ownerId === one.id)] as const)
     : ([["", rows]] as const);
   return (
     <div className="hq-stack">
-      <div className="view-row">
-        <Tabs label="Listing status" tabs={propertyViews} value={view} onChange={setView} counts={Object.fromEntries(propertyViews.map((one) => [one, state.listings.filter(tests[one]).length]))} />
+      <PageActions>
+        <label className="search-box view-search">
+          <span className="sr-only">Find a home by name, building, unit or owner</span>
+          <Icon name="search" size={15} />
+          <input type="search" placeholder="Find a home" value={term} onChange={(event) => setTerm(event.target.value)} />
+        </label>
+        {may("properties.add") && (
+          <Button onClick={() => setAdding("1")}>
+            <Icon name="plus" size={16} />
+            Add property
+          </Button>
+        )}
+      </PageActions>
+      <div className="view-row is-line">
+        {/* A status nobody has right now would only be in the way. */}
+        <Tabs
+          label="Listing status"
+          tabs={propertyViews.filter((one) => one === "All" || one === view || count(one) > 0)}
+          value={view}
+          onChange={setView}
+          counts={Object.fromEntries(propertyViews.map((one) => [one, count(one)]))}
+        />
         <div className="view-tools">
-          <Choose label="Owner" hidden value={owner} options={[{ value: "", label: "All owners" }, ...owners.map((one) => ({ value: one.id, label: one.name }))]} onChange={setOwner} />
-          <label className="switch-label">
-            <Switch label="Group by owner" on={grouped} onChange={setGrouped} />
-            Group by owner
-          </label>
-          <Tabs label="Layout" tabs={["Grid", "List"] as const} value={layout} onChange={setLayout} />
+          <Menu
+            className="owner-menu"
+            triggerClass={`filter-toggle ${owner ? "is-active" : ""}`}
+            label={`Owner: ${owner === "each" ? "sorted by owner" : accountById(state, owner)?.name ?? "all owners"}. Change`}
+            options={[
+              { label: "All owners", meta: owner ? "" : "✓", onSelect: () => setOwner("") },
+              { label: "Sort by owner", meta: owner === "each" ? "✓" : "", onSelect: () => setOwner("each") },
+              ...owners.map((one) => ({ label: one.name, meta: owner === one.id ? "✓" : "", onSelect: () => setOwner(one.id) })),
+            ]}
+          >
+            <span>{owner === "each" ? "By owner" : accountById(state, owner)?.name ?? "All owners"}</span>
+            <Icon name="chevron" size={12} />
+          </Menu>
+          <div className="hq-tabs is-icons" role="group" aria-label="Layout">
+            {(["grid", "list"] as const).map((one) => (
+              <button key={one} type="button" aria-pressed={layout === one} aria-label={one === "grid" ? "Pictures" : "List"} title={one === "grid" ? "Pictures" : "List"} onClick={() => setLayout(one)}>
+                <Icon name={one} size={16} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-      {view === "Listings to review" && (
+      {view === "To review" && (
         <p className="inline-note tone-info">
           <Icon name="info" size={16} />
           New listings and important edits to live ones. The live version stays on sale until you approve an edit.
         </p>
       )}
-      {!rows.length && <Empty title="No listings here." />}
+      {!rows.length && <Empty title={wanted ? `No home matches “${term.trim()}”.` : "No listings here."} />}
       {groups.map(([name, list]) => (
         <section key={name || "all"} className="listing-group" aria-label={name || "Listings"}>
           {name && (
@@ -1065,7 +1318,7 @@ export function AllProperties() {
               {name} <small>{plural(list.length, "listing")}</small>
             </h2>
           )}
-          {layout === "Grid" ? (
+          {layout === "grid" ? (
             <ListingGrid listings={[...list]} />
           ) : (
             <DataTable<Listing>
@@ -1093,6 +1346,7 @@ export function AllProperties() {
           )}
         </section>
       ))}
+      {adding && may("properties.add") && <AddProperty onClose={() => setAdding("")} />}
     </div>
   );
 }
@@ -1109,7 +1363,8 @@ const show = (key: keyof ListingContent, value: unknown) =>
 
 export function ListingReview({ id }: { id: string }) {
   const hq = useHq();
-  const { flow: state, me, role, showToast, record } = hq;
+  const { flow: state, me, may, opens, showToast, record } = hq;
+  const can = may("properties.approve");
   const listing = listingById(state, id);
   const [device, setDevice] = useState<"Desktop" | "Mobile">("Desktop");
   const [field, setField] = useState("Photo 1");
@@ -1118,8 +1373,9 @@ export function ListingReview({ id }: { id: string }) {
   const [rejecting, setRejecting] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [reason, setReason] = useState("");
+  const roomy = useRoomy();
   useEffect(() => {
-    if (listing && decides(role)) flow.startListingReview(id, me);
+    if (listing && can) flow.startListingReview(id, me);
   }, [id]);
   if (!listing) return <Empty title="There’s no listing with that number." />;
   const owner = accountById(state, listing.ownerId);
@@ -1127,7 +1383,6 @@ export function ListingReview({ id }: { id: string }) {
   const reviewing = toReview(state).includes(listing);
   const gaps = listingGaps(content, owner?.mode);
   const days = permitDays(content);
-  const can = decides(role);
   const ratio = content.base / jvcAverage;
   const knownBuilding = content.building && content.building !== "Other";
   const autos: [boolean, boolean, string][] = [
@@ -1143,23 +1398,86 @@ export function ListingReview({ id }: { id: string }) {
   const changes = listing.pending ? changedGroups(listing.content, listing.pending.content) : [];
   const fields = [...content.photos.map((_, index) => `Photo ${index + 1}`), "Title", "Description", "Highlights", "Price", "Amenities", "House rules", "Permit", "Address"];
   const blockers = autos.filter(([ok, warn]) => !ok && !warn).length;
-  return (
-    <div className="hq-stack">
-      <div className="detail-head review-head">
-        {content.photos[0] && <img className="review-thumb" src={photoSrc(content.photos[0].src)} alt="" />}
-        <div>
-          <h2>{content.title || "Untitled listing"}</h2>
-          <p className="chips">
-            <ListingPill status={listing.status} pending={listing.pending?.state} />
-            {owner && (
-              <button type="button" className="hq-link" onClick={() => navigate(`/hq/owners/${owner.id}`)}>
-                {owner.name} · {owner.mode}
-              </button>
-            )}
-          </p>
+  // Beside the home when there is room, so it is always in reach. Otherwise after the checks.
+  const decision = (
+    <Card title="Decision">
+      {reviewing && can ? (
+        <div className="decision-bar">
+          <Button
+            disabled={blockers > 0}
+            title={blockers ? "Fix the failed checks first" : undefined}
+            onClick={() => {
+              flow.publish(id, me);
+              record(`Published ${content.title}`);
+              showToast({ message: listing.pending ? `Edits to ${content.title} are live` : `${content.title} is live on the website`, action: { label: "View", run: () => navigate(`/listing/${id}`) } });
+            }}
+          >
+            <Icon name="check" size={16} />
+            Approve and publish
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!listing.comments.length}
+            title={listing.comments.length ? undefined : "Add at least one comment"}
+            onClick={() => {
+              flow.requestChanges(id, me);
+              showToast({ message: `Changes requested. ${owner?.name ?? "The owner"} has your comments.` });
+            }}
+          >
+            Request changes
+          </Button>
+          <Button variant="danger" onClick={() => setRejecting(true)}>Reject…</Button>
+          {blockers > 0 && <small>{plural(blockers, "check")} must pass before publishing.</small>}
         </div>
-        <Button variant="secondary" onClick={() => navigate("/hq/properties?view=review")}>Review queue</Button>
-      </div>
+      ) : (
+        <div className="hq-stack">
+          <p className="card-note">
+            {reviewing ? "Waiting for someone who can publish listings. Your role can’t." : listing.status === "Live" ? "Live and on sale." : listing.status === "Changes requested" ? "Waiting for the owner to make the changes." : listing.status === "Draft" ? "Nothing to decide until the owner submits it." : listing.reason ?? listing.status}
+          </p>
+          {may("properties.block") && (listing.status === "Live" || listing.status === "Paused") && (
+            <Button variant="danger" onClick={() => setBlocking(true)}>Block listing…</Button>
+          )}
+          {may("properties.block") && listing.status === "Blocked" && (
+            <Button onClick={() => (flow.setListingStatus(id, me, "Live"), showToast({ message: `${content.title} is back on sale` }))} disabled={days !== null && days < 0}>
+              Unblock
+            </Button>
+          )}
+          {listing.status === "Live" && (
+            <Button variant="secondary" onClick={() => navigate(listing.unitId ? `/stays` : `/listing/${id}`)}>
+              <Icon name="globe" size={16} />
+              View on the website
+            </Button>
+          )}
+          {listing.unitId && (
+            <Button variant="secondary" onClick={() => navigate(`/hq/properties/${listing.unitId}`)}>Open the unit</Button>
+          )}
+          <RemoveHome listing={listing} />
+        </div>
+      )}
+    </Card>
+  );
+  return (
+    <Split
+      side={
+        <>
+          <div className="detail-head review-head">
+            {content.photos[0] && <img className="review-thumb" src={photoSrc(content.photos[0].src)} alt="" />}
+            <div>
+              <h2>{content.title || "Untitled listing"}</h2>
+              <p className="chips">
+                <ListingPill status={listing.status} pending={listing.pending?.state} />
+                {owner && (
+                  <button type="button" className="hq-link" disabled={!opens("owners")} onClick={() => navigate(`/hq/owners/${owner.id}`)}>
+                    {owner.name} · {owner.mode}
+                  </button>
+                )}
+              </p>
+            </div>
+          </div>
+          {roomy && decision}
+        </>
+      }
+    >
       {listing.status === "Draft" && (
         <p className="inline-note tone-info">
           <Icon name="edit" size={16} />
@@ -1291,87 +1609,49 @@ export function ListingReview({ id }: { id: string }) {
               {listing.status === "Changes requested" && <p className="card-note">Sent to the owner. They see each comment on the right step.</p>}
             </Card>
           )}
-          <Card title="Decision">
-            {reviewing && can ? (
-              <div className="decision-bar">
-                <Button
-                  disabled={blockers > 0}
-                  title={blockers ? "Fix the failed checks first" : undefined}
-                  onClick={() => {
-                    flow.publish(id, me);
-                    record(`Published ${content.title}`);
-                    showToast({ message: listing.pending ? `Edits to ${content.title} are live` : `${content.title} is live on the website`, action: { label: "View", run: () => navigate(`/listing/${id}`) } });
-                  }}
-                >
-                  <Icon name="check" size={16} />
-                  Approve and publish
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={!listing.comments.length}
-                  title={listing.comments.length ? undefined : "Add at least one comment"}
-                  onClick={() => {
-                    flow.requestChanges(id, me);
-                    showToast({ message: `Changes requested. ${owner?.name ?? "The owner"} has your comments.` });
-                  }}
-                >
-                  Request changes
-                </Button>
-                <Button variant="danger" onClick={() => setRejecting(true)}>Reject…</Button>
-                {blockers > 0 && <small>{plural(blockers, "check")} must pass before publishing.</small>}
-              </div>
-            ) : (
-              <div className="hq-stack">
-                <p className="card-note">
-                  {!can ? "Only the general manager can publish listings." : listing.status === "Live" ? "Live and on sale." : listing.status === "Changes requested" ? "Waiting for the owner to make the changes." : listing.status === "Draft" ? "Nothing to decide until the owner submits it." : listing.reason ?? listing.status}
-                </p>
-                {can && (listing.status === "Live" || listing.status === "Paused") && (
-                  <Button variant="danger" onClick={() => setBlocking(true)}>Block listing…</Button>
-                )}
-                {can && listing.status === "Blocked" && (
-                  <Button onClick={() => (flow.setListingStatus(id, me, "Live"), showToast({ message: `${content.title} is back on sale` }))} disabled={days !== null && days < 0}>
-                    Unblock
-                  </Button>
-                )}
-                {listing.status === "Live" && (
-                  <Button variant="secondary" onClick={() => navigate(listing.unitId ? `/stays` : `/listing/${id}`)}>
-                    <Icon name="globe" size={16} />
-                    View on the website
-                  </Button>
-                )}
-                {listing.unitId && (
-                  <Button variant="secondary" onClick={() => navigate(`/hq/properties/${listing.unitId}`)}>Open the unit</Button>
-                )}
-              </div>
-            )}
-          </Card>
+          {!roomy && decision}
         </aside>
       </div>
       {rejecting && (
-        <Dialog title={listing.pending ? "Reject these edits?" : `Reject ${content.title}?`} className="is-danger" onClose={() => setRejecting(false)}>
+        <FormPanel
+          title={listing.pending ? "Reject these edits?" : "Reject this listing?"}
+          icon="close"
+          sub={content.title}
+          submit="Reject"
+          cancel="Go back"
+          danger
+          disabled={!reason.trim()}
+          onClose={() => setRejecting(false)}
+          onSubmit={() => {
+            flow.rejectListing(id, me, reason.trim());
+            setRejecting(false);
+            showToast({ message: "Rejected. The owner has the reason." });
+          }}
+        >
           <p>{listing.pending ? "The live version stays as it is." : "The listing is archived. The owner can start a new one."}</p>
           <Input label="Reason (the owner sees this)">{(fieldId) => <textarea id={fieldId} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />}</Input>
-          <div className="dialog-actions">
-            <Button variant="secondary" onClick={() => setRejecting(false)}>Go back</Button>
-            <Button variant="danger" disabled={!reason.trim()} onClick={() => (flow.rejectListing(id, me, reason.trim()), setRejecting(false), showToast({ message: "Rejected. The owner has the reason." }))}>
-              Reject
-            </Button>
-          </div>
-        </Dialog>
+        </FormPanel>
       )}
       {blocking && (
-        <Dialog title={`Block ${content.title}?`} className="is-danger" onClose={() => setBlocking(false)}>
+        <FormPanel
+          title="Block this listing?"
+          icon="lock"
+          sub={content.title}
+          submit="Block listing"
+          cancel="Go back"
+          danger
+          disabled={!reason.trim()}
+          onClose={() => setBlocking(false)}
+          onSubmit={() => {
+            flow.setListingStatus(id, me, "Blocked", reason.trim());
+            setBlocking(false);
+          }}
+        >
           <p>It comes off sale on every channel. Booked guests keep their stays.</p>
           <Input label="Reason (the owner sees this)">{(fieldId) => <textarea id={fieldId} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />}</Input>
-          <div className="dialog-actions">
-            <Button variant="secondary" onClick={() => setBlocking(false)}>Go back</Button>
-            <Button variant="danger" disabled={!reason.trim()} onClick={() => (flow.setListingStatus(id, me, "Blocked", reason.trim()), setBlocking(false))}>
-              Block listing
-            </Button>
-          </div>
-        </Dialog>
+        </FormPanel>
       )}
-    </div>
+    </Split>
   );
 }
 const wizardDone = (gaps: ReturnType<typeof listingGaps>) => Object.entries(gaps).filter(([key, list]) => key !== "review" && !list.length).length;
@@ -1405,7 +1685,7 @@ export function OwnersCard() {
   const approved = people.filter((one) => one.approvedOn !== undefined && one.appliedOn !== undefined);
   const average = approved.length ? approved.reduce((sum, one) => sum + (one.approvedOn! - one.appliedOn!), 0) / approved.length : 0;
   return (
-    <Card className="span-4 owners-card" title="Owners" action={<button type="button" className="hq-link" onClick={() => navigate("/hq/owners")}>All owners</button>}>
+    <Card className="span-4" title="Owners" action={<button type="button" className="hq-link" onClick={() => navigate("/hq/owners")}>All owners</button>}>
       <dl className="owners-stats">
         <div>
           <dt>Active owners</dt>

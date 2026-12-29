@@ -10,7 +10,6 @@ import {
   monthOf,
   monthStart,
   percent,
-  roles,
   savedReplies,
   shortDay,
   TODAY,
@@ -21,9 +20,11 @@ import {
   type Booking,
   type Task,
 } from "./data";
+import { lens } from "./glass";
 import { AlertList } from "./Hq";
 import { NewTask, TaskChecklist, TaskChip } from "./Operations";
-import { alertsFor, canOpen, seesMoney, useHq } from "./store";
+import { roleName, SUPER, useRoles } from "./access";
+import { alertsFor, useHq } from "./store";
 import { monthToDate, useToday } from "./Today";
 import { Avatar, ChannelMark, Choose, IdChip, PaidChip, StageChip } from "./ui";
 
@@ -37,7 +38,7 @@ const tabs: [Tab, IconName, string][] = [
 ];
 
 function StayRow({ booking, time }: { booking: Booking; time: string }) {
-  const { setOpen, role } = useHq();
+  const { setOpen, opens } = useHq();
   return (
     <li>
       <button type="button" onClick={() => setOpen({ ref: booking.ref })}>
@@ -48,7 +49,7 @@ function StayRow({ booking, time }: { booking: Booking; time: string }) {
             {unitById(booking.unit).code} · {time}
           </small>
           <span className="chips">
-            {canOpen(role, "bookings") && (
+            {opens("bookings") && (
               <>
                 <IdChip booking={booking} />
                 <PaidChip booking={booking} />
@@ -64,11 +65,11 @@ function StayRow({ booking, time }: { booking: Booking; time: string }) {
 
 function TodayTab() {
   const hq = useHq();
-  const { bookings, role, me } = hq;
+  const { bookings, opens, may, me } = hq;
   const today = useToday();
   const { now } = monthToDate(bookings);
   const tiles: [string, string][] = [
-    seesMoney(role)
+    may("money")
       ? ["Revenue", aed(now.revenue)]
       : ["Departures", String(today.Departures.length)],
     ["Occupancy", percent(now.occupancy)],
@@ -87,7 +88,7 @@ function TodayTab() {
           </div>
         ))}
       </dl>
-      {canOpen(role, "calendar") || canOpen(role, "bookings") ? (
+      {opens("calendar") || opens("bookings") ? (
         <>
           <h2>Today’s check-ins</h2>
           <ul className="app-list">
@@ -218,7 +219,8 @@ function CalendarTab() {
 }
 
 function InboxTab() {
-  const { threads, readThread, say, bookings, setOpen } = useHq();
+  const { threads, readThread, say, bookings, setOpen, may, opens } = useHq();
+  const replies = may("inbox.reply");
   const [id, setId] = useState("");
   const [text, setText] = useState("");
   const thread = threads.find((one) => one.id === id);
@@ -235,7 +237,7 @@ function InboxTab() {
                 type="button"
                 onClick={() => {
                   setId(one.id);
-                  readThread(one.id);
+                  if (replies) readThread(one.id);
                 }}
               >
                 <Avatar name={one.ref} />
@@ -259,7 +261,7 @@ function InboxTab() {
       <div className="app-bar">
         <IconButton icon="left" label="Back to the inbox" onClick={() => setId("")} />
         <h1>{thread.ref}</h1>
-        {booking && (
+        {booking && opens("bookings") && (
           <button type="button" className="hq-link" onClick={() => setOpen({ ref: booking.ref })}>
             {unitById(booking.unit).code}
           </button>
@@ -273,49 +275,55 @@ function InboxTab() {
           </p>
         ))}
       </div>
-      <div className="app-replies" role="group" aria-label="Saved replies">
-        {savedReplies.map(([name, body]) => (
-          <button key={name} type="button" onClick={() => setText(body)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <form
-        className="composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!text.trim()) return;
-          say(thread.ref, { from: "team", text: text.trim(), at: "Now" });
-          setText("");
-        }}
-      >
-        <label className="sr-only" htmlFor="app-text">
-          Reply to {thread.ref}
-        </label>
-        <textarea
-          id="app-text"
-          placeholder="Write a reply"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <Button type="submit" variant="dark">
-          Send
-        </Button>
-      </form>
+      {replies && (
+        <>
+          <div className="app-replies" role="group" aria-label="Saved replies">
+            {savedReplies.map(([name, body]) => (
+              <button key={name} type="button" onClick={() => setText(body)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!text.trim()) return;
+              say(thread.ref, { from: "team", text: text.trim(), at: "Now" });
+              setText("");
+            }}
+          >
+            <label className="sr-only" htmlFor="app-text">
+              Reply to {thread.ref}
+            </label>
+            <textarea
+              id="app-text"
+              placeholder="Write a reply"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+            <Button type="submit" variant="dark">
+              Send
+            </Button>
+          </form>
+        </>
+      )}
     </div>
   );
 }
 
 function TasksTab() {
-  const { tasks, updateTask, showToast, role, me } = useHq();
+  const { tasks, updateTask, showToast, may, me } = useHq();
+  // Whoever hands out the work sees all of it. Everyone else sees their own.
+  const own = !may("operations.assign");
   const [id, setId] = useState("");
   const [reporting, setReporting] = useState(false);
-  const mine = tasks.filter((one) => one.due === 0 && (role !== "ops" || one.who === me));
+  const mine = tasks.filter((one) => one.due === 0 && (!own || one.who === me));
   const task: Task | undefined = tasks.find((one) => one.id === id);
   if (!task)
     return (
       <>
-        <h1>{role === "ops" ? "My tasks today" : "Tasks today"}</h1>
+        <h1>{own ? "My tasks today" : "Tasks today"}</h1>
         <ul className="app-list">
           {mine.map((one) => (
             <li key={one.id}>
@@ -324,6 +332,7 @@ function TasksTab() {
                   <strong>{unitById(one.unit).code}</strong>
                   <small>
                     {one.title} · {one.window}
+                    {!own && ` · ${one.who}`}
                   </small>
                   <span className="chips">
                     <TaskChip task={one} />
@@ -349,24 +358,28 @@ function TasksTab() {
       </p>
       {task.note && <p className="inline-note">{task.note}</p>}
       <TaskChecklist task={task} large />
-      <Button variant="secondary" onClick={() => setReporting(true)}>
-        <Icon name="alert" size={16} />
-        Report an issue
-      </Button>
-      <div className="app-action">
-        <Button
-          disabled={finished}
-          onClick={() => {
-            updateTask(task.id, { status: task.type === "Cleaning" ? "Ready" : "Done" });
-            showToast({
-              message: `${unitById(task.unit).code} is ${task.type === "Cleaning" ? "ready" : "done"}`,
-            });
-            setId("");
-          }}
-        >
-          {finished ? "All done" : task.type === "Cleaning" ? "Mark ready" : "Mark done"}
+      {may("operations.add") && (
+        <Button variant="secondary" onClick={() => setReporting(true)}>
+          <Icon name="alert" size={16} />
+          Report an issue
         </Button>
-      </div>
+      )}
+      {may("operations.update") && (
+        <div className="app-action">
+          <Button
+            disabled={finished}
+            onClick={() => {
+              updateTask(task.id, { status: task.type === "Cleaning" ? "Ready" : "Done" });
+              showToast({
+                message: `${unitById(task.unit).code} is ${task.type === "Cleaning" ? "ready" : "done"}`,
+              });
+              setId("");
+            }}
+          >
+            {finished ? "All done" : task.type === "Cleaning" ? "Mark ready" : "Mark done"}
+          </Button>
+        </div>
+      )}
       {reporting && <NewTask onClose={() => setReporting(false)} />}
     </>
   );
@@ -380,6 +393,7 @@ function MoreTab({
   setOffline: (offline: boolean) => void;
 }) {
   const { role, setRole, me, theme, setTheme } = useHq();
+  const { roles } = useRoles();
   const samples = [
     ["New booking", "Studio 712, 28 Dec, 4 nights"],
     ["ID uploaded", "Chloe Martin, arriving tomorrow"],
@@ -391,24 +405,31 @@ function MoreTab({
     <>
       <h1>More</h1>
       <p className="app-date">
-        {me}, {roles[role].label}
+        {me}, {roleName(role)}
       </p>
-      <Choose
-        label="View as"
-        value={role}
-        options={(Object.keys(roles) as (keyof typeof roles)[])
-          .filter((key) => key !== "owner")
-          .map((value) => ({ value, label: roles[value].label }))}
-        onChange={setRole}
-      />
+      {role === SUPER && (
+        <Choose
+          label="View as"
+          value={role}
+          options={roles.map(({ id, name }) => ({ value: id, label: name }))}
+          onChange={setRole}
+        />
+      )}
       <div className="app-buttons">
+        {role !== SUPER && <Button onClick={() => setRole(SUPER)}>Back to super admin</Button>}
         <Button variant="secondary" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           {theme === "dark" ? "Light theme" : "Dark theme"}
         </Button>
         <Button variant="secondary" aria-pressed={offline} onClick={() => setOffline(!offline)}>
           {offline ? "Go back online" : "Preview offline"}
         </Button>
-        <Button variant="secondary" onClick={() => navigate("/hq/sign-in")}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setRole(SUPER);
+            navigate("/hq/sign-in");
+          }}
+        >
           Sign out
         </Button>
       </div>
@@ -430,8 +451,9 @@ function MoreTab({
 }
 
 function Sheet({ booking }: { booking: Booking }) {
-  const { open, setOpen, update, showToast, role } = useHq();
-  const full = isSale(booking) && canOpen(role, "bookings");
+  const { open, setOpen, update, showToast, opens, may } = useHq();
+  const full = isSale(booking) && opens("bookings");
+  const [writes, moves] = [may("inbox.reply"), may("bookings.edit")];
   const close = () => setOpen(null);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => event.key === "Escape" && close();
@@ -463,25 +485,29 @@ function Sheet({ booking }: { booking: Booking }) {
             </p>
           )}
         </div>
-        {full && (
+        {full && (writes || moves) && (
           <footer>
-            <Button
-              variant="secondary"
-              onClick={() => setOpen({ ref: booking.ref, tab: "Messages" })}
-            >
-              Message
-            </Button>
-            <Button
-              variant="dark"
-              disabled={!ready}
-              onClick={() => {
-                update(booking.ref, { in: true, deposit: "held" }, "Marked as checked in");
-                showToast({ message: `${booking.guest} is checked in` });
-                close();
-              }}
-            >
-              {booking.in ? "Checked in" : "Mark checked in"}
-            </Button>
+            {writes && (
+              <Button
+                variant="secondary"
+                onClick={() => setOpen({ ref: booking.ref, tab: "Messages" })}
+              >
+                Message
+              </Button>
+            )}
+            {moves && (
+              <Button
+                variant="dark"
+                disabled={!ready}
+                onClick={() => {
+                  update(booking.ref, { in: true, deposit: "held" }, "Marked as checked in");
+                  showToast({ message: `${booking.guest} is checked in` });
+                  close();
+                }}
+              >
+                {booking.in ? "Checked in" : "Mark checked in"}
+              </Button>
+            )}
           </footer>
         )}
       </section>
@@ -490,12 +516,10 @@ function Sheet({ booking }: { booking: Booking }) {
 }
 
 export function MobileApp({ framed = false }: { framed?: boolean }) {
-  const { role, threads, open, booking: find } = useHq();
-  const allowed = tabs.filter(
-    ([name, , path]) => name === "Today" || name === "More" || canOpen(role, path),
-  );
+  const { role, me, threads, open, booking: find, opens } = useHq();
+  const allowed = tabs.filter(([name, , path]) => name === "Today" || name === "More" || opens(path));
   const asked = tabs.find(([name]) => name.toLowerCase() === previewState())?.[0];
-  const [tab, setTab] = useState<Tab>(asked ?? (role === "ops" ? "Tasks" : "Today"));
+  const [tab, setTab] = useState<Tab>(asked ?? (opens("operations") && !opens("bookings") ? "Tasks" : "Today"));
   const [offline, setOffline] = useState(false);
   const current = allowed.some(([name]) => name === tab) ? tab : "Today";
   const booking = open && find(open.ref);
@@ -512,7 +536,7 @@ export function MobileApp({ framed = false }: { framed?: boolean }) {
       <header className="app-head">
         <span>THE NEST</span>
         <button type="button" onClick={() => setTab("More")}>
-          <Avatar name={roles[role].person} />
+          <Avatar name={me} />
           <span className="sr-only">Your account</span>
         </button>
       </header>
@@ -524,24 +548,25 @@ export function MobileApp({ framed = false }: { framed?: boolean }) {
       <main id="main" tabIndex={-1} key={current}>
         {views[current]}
       </main>
-      <nav aria-label="Nest HQ" className="app-tabs">
-        {allowed.map(([name, icon]) => (
-          <button
-            key={name}
-            type="button"
-            aria-current={current === name ? "page" : undefined}
-            onClick={() => setTab(name)}
-          >
-            <Icon name={icon} size={22} />
-            {name}
-            {name === "Inbox" && unread > 0 && (
-              <b>
-                {unread}
-                <span className="sr-only"> unread</span>
-              </b>
-            )}
-          </button>
-        ))}
+      <nav aria-label="Nest HQ" className="hq-tabbar glass" ref={lens}>
+        <ul>
+          {allowed.map(([name, icon]) => (
+            <li key={name}>
+              <button type="button" aria-current={current === name ? "page" : undefined} onClick={() => setTab(name)}>
+                <span className="tab-icon">
+                  <Icon name={icon} size={22} />
+                  {name === "Inbox" && unread > 0 && (
+                    <span className="count">
+                      {unread}
+                      <span className="sr-only"> unread</span>
+                    </span>
+                  )}
+                </span>
+                {name}
+              </button>
+            </li>
+          ))}
+        </ul>
       </nav>
       {booking && <Sheet booking={booking} />}
     </div>

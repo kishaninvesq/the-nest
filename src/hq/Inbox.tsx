@@ -12,7 +12,8 @@ const via = {
 } as const;
 
 export function Inbox() {
-  const { threads, readThread, say, bookings, setOpen, remind, showToast, update, tasks } = useHq();
+  const { threads, readThread, say, bookings, setOpen, remind, showToast, update, tasks, may, opens } = useHq();
+  const replies = may("inbox.reply");
   const [current, setCurrent] = useState(threads[0].id);
   const [text, setText] = useState("");
   const [note, setNote] = useState(false);
@@ -26,7 +27,7 @@ export function Inbox() {
     .sort((a, b) => Math.abs(a.start) - Math.abs(b.start))[0];
   // "/" opens the saved replies, narrowed by whatever is typed after it.
   const asking = text.startsWith("/") ? text.slice(1).toLowerCase() : null;
-  const replies =
+  const found =
     asking === null ? [] : savedReplies.filter(([name]) => name.toLowerCase().includes(asking));
   function send() {
     if (!text.trim() || asking !== null) return;
@@ -47,7 +48,8 @@ export function Inbox() {
                 aria-current={one.id === thread.id}
                 onClick={() => {
                   setCurrent(one.id);
-                  readThread(one.id);
+                  // Looking doesn't mark it as read for the people who answer.
+                  if (replies) readThread(one.id);
                   setText("");
                   setPane("thread");
                 }}
@@ -117,6 +119,7 @@ export function Inbox() {
             </p>
           ))}
         </div>
+        {replies && (
         <form
           className={`composer ${note ? "is-note" : ""}`}
           onSubmit={(event) => {
@@ -126,7 +129,7 @@ export function Inbox() {
         >
           {asking !== null && (
             <ul className="replies" aria-label="Saved replies">
-              {replies.map(([name, body]) => (
+              {found.map(([name, body]) => (
                 <li key={name}>
                   <button type="button" onClick={() => setText(body)}>
                     <strong>{name}</strong>
@@ -134,7 +137,7 @@ export function Inbox() {
                   </button>
                 </li>
               ))}
-              {!replies.length && <li>No saved reply with that name.</li>}
+              {!found.length && <li>No saved reply with that name.</li>}
             </ul>
           )}
           <label className="sr-only" htmlFor="inbox-text">
@@ -162,6 +165,7 @@ export function Inbox() {
             </Button>
           </div>
         </form>
+        )}
       </section>
       <aside
         className="inbox-side"
@@ -189,15 +193,17 @@ export function Inbox() {
                 ["Nights", booking.nights],
               ]}
             />
-            <Button variant="secondary" onClick={() => setOpen({ ref: booking.ref })}>
-              Open booking
-            </Button>
-            {booking.id === "missing" && (
+            {opens("bookings") && (
+              <Button variant="secondary" onClick={() => setOpen({ ref: booking.ref })}>
+                Open booking
+              </Button>
+            )}
+            {replies && booking.id === "missing" && (
               <Button variant="secondary" onClick={() => remind(booking)}>
                 Ask for ID
               </Button>
             )}
-            {booking.start <= 1 && !booking.out && (
+            {replies && booking.start <= 1 && !booking.out && (
               <Button
                 variant="secondary"
                 onClick={() => {

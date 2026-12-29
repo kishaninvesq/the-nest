@@ -19,6 +19,7 @@ import Stays from "./pages/Stays";
 import StudioPage from "./pages/StudioPage";
 import Templates from "./pages/Templates";
 import { ErrorBoundary, Maintenance, NotFound, ServerError } from "./pages/System";
+import { figmaView } from "./figma/view";
 import { scrollToHash, usePath } from "./router";
 import { SiteDialogs } from "./site";
 import { SiteProvider } from "./store";
@@ -27,6 +28,8 @@ import { SiteProvider } from "./store";
 const Hq = lazy(() => import("./hq/Hq"));
 /** The owner portal, on the same parts as HQ and loaded the same way. */
 const OwnerApp = lazy(() => import("./owner/OwnerApp"));
+/** Every component and background on one page, for copying into Figma. */
+const FigmaKit = lazy(() => import("./figma/Kit"));
 const ListingPage = lazy(() => import("./owner/ListingPage"));
 
 /** Pages with one fixed address. */
@@ -73,6 +76,15 @@ function route(path: string) {
         </Suspense>
       ),
     };
+  if (section === "figma" && !id)
+    return {
+      title: "Figma kit",
+      page: (
+        <Suspense fallback={null}>
+          <FigmaKit />
+        </Suspense>
+      ),
+    };
   if (section === "listing" && id)
     return {
       title: "Stay in JVC",
@@ -116,6 +128,9 @@ export default function App() {
   const admin = path.split("/")[1] === "hq" || (path.split("/")[1] === "owner" && path.split("/")[2] !== "sign-up");
   const firstPath = useRef(path);
   useEffect(() => {
+    if (figmaView) void import("./figma/prepare").then(({ start }) => start());
+  }, []);
+  useEffect(() => {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [rtl]);
   useEffect(() => {
@@ -132,7 +147,7 @@ export default function App() {
   return (
     <SiteProvider>
       <ErrorBoundary key={admin ? "hq" : path}>{spec ? <DesignSpec /> : page}</ErrorBoundary>
-      {!admin && <SiteDialogs />}
+      {!admin && path !== "/figma" && <SiteDialogs />}
     </SiteProvider>
   );
 }

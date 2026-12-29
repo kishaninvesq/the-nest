@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { figmaView } from "./figma/view";
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 export function useReducedMotion() {
@@ -9,12 +10,12 @@ export function useReducedMotion() {
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  return reduced;
+  return reduced || figmaView;
 }
 
 export function useInView<T extends Element>() {
   const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
+  const [seen, setSeen] = useState(figmaView);
   useEffect(() => {
     if (!ref.current) return;
     const observer = new IntersectionObserver(

@@ -56,7 +56,7 @@ export const PermitChip = ({ unit }: { unit: Unit }) => {
 };
 
 export function Compliance({ start = "" }: { start?: string }) {
-  const { bookings, setOpen, showToast, record } = useHq();
+  const { bookings, setOpen, showToast, record, may } = useHq();
   const [tab, setTab] = useState<(typeof tabs)[number]>(starts[start] ?? "ID review");
   const [back, setBack] = useState("1");
   const queue = bookings
@@ -216,7 +216,7 @@ export function Compliance({ start = "" }: { start?: string }) {
               key: "renew",
               label: "",
               cell: (unit) =>
-                permitState(unit) !== "Valid" && (
+                permitState(unit) !== "Valid" && may("compliance.register") && (
                   <Button
                     variant="secondary"
                     onClick={() => {
@@ -246,23 +246,25 @@ export function Compliance({ start = "" }: { start?: string }) {
                 }))}
                 onChange={setBack}
               />
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  save(
-                    `tourism-dirham-${monthOf(from).replace(" ", "-")}.csv`,
-                    "text/csv",
-                    [
-                      "Unit,Nights sold,AED due",
-                      ...dirham.map(({ unit, nights, due }) => `${unit.code},${nights},${due}`),
-                      `Total,,${total}`,
-                    ].join("\n"),
-                  )
-                }
-              >
-                <Icon name="download" size={16} />
-                Export
-              </Button>
+              {may("download") && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    save(
+                      `tourism-dirham-${monthOf(from).replace(" ", "-")}.csv`,
+                      "text/csv",
+                      [
+                        "Unit,Nights sold,AED due",
+                        ...dirham.map(({ unit, nights, due }) => `${unit.code},${nights},${due}`),
+                        `Total,,${total}`,
+                      ].join("\n"),
+                    )
+                  }
+                >
+                  <Icon name="download" size={16} />
+                  Export
+                </Button>
+              )}
             </div>
           }
         >

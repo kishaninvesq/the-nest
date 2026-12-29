@@ -5,25 +5,30 @@ import { Link, navigate, previewState } from "../router";
 import { BookingDrawer, BookingPage, Bookings, NewBooking } from "./Bookings";
 import { CalendarScreen } from "./CalendarScreen";
 import { Compliance, Guests } from "./Compliance";
-import { fullDay, roles, TODAY, unitById, units, type Role } from "./data";
+import { fullDay, TODAY, unitById, units } from "./data";
 import { Leads, Reviews, Website } from "./Growth";
 import { Inbox } from "./Inbox";
 import { MobileApp } from "./MobileApp";
 import { Owners, Payments } from "./Money";
 import { AllProperties, ListingReview, OwnersScreen } from "./OwnerAdmin";
-import { accountById, isPendingApp, listingById, toReview } from "./flow";
+import { isPendingApp, toReview } from "./flow";
+import { lens } from "./glass";
 import { Operations } from "./Operations";
 import { Channels, Properties, Rates } from "./Portfolio";
 import { Reports } from "./Reports";
-import { Settings, settingsLabel } from "./Settings";
+import { Roles, RolesPanel } from "./Roles";
+import { canOpen, roleName, SUPER, useRoles } from "./access";
+import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
-import { alertsFor, canOpen, HqProvider, useHq } from "./store";
+import { alertsFor, HqProvider, useHq } from "./store";
 import { Today } from "./Today";
-import { Avatar } from "./ui";
+import { Avatar, Drawer, usePageUnder } from "./ui";
 import "./hq.css";
 import "./hq2026.css";
 import "./hq-responsive.css";
 import "./flow.css";
+import "./glass.css";
+import "./roles.css";
 
 type Screen = {
   path: string;
@@ -43,8 +48,7 @@ const groups: [string, Screen[]][] = [
         path: "bookings",
         label: "Bookings",
         icon: "list",
-        view: ([id]) =>
-          id === "new" ? <NewBooking /> : id ? <BookingPage key={id} id={id} /> : <Bookings />,
+        view: ([id]) => (id ? <BookingPage key={id} id={id} /> : <Bookings />),
       },
       { path: "inbox", label: "Inbox", icon: "inbox", view: () => <Inbox />, bare: true },
     ],
@@ -125,8 +129,11 @@ const groups: [string, Screen[]][] = [
     ],
   ],
 ];
+/** At the foot of the menu. Only a super admin sees the first. */
 const extra: Screen[] = [
-  { path: "settings", label: "Settings", icon: "gear", view: ([section]) => <Settings section={section} /> },
+  { path: "roles", label: "Roles & permissions", icon: "pass", view: () => <Roles /> },
+  // Always in the side panel, so it has no page of its own.
+  { path: "settings", label: "Settings", icon: "gear", view: () => null },
 ];
 export const screens = [...groups.flatMap(([, list]) => list), ...extra];
 
@@ -196,6 +203,7 @@ function Sidebar({
   const { role } = hq;
   const { counts, urgent } = useNavCounts();
   const nav = useRef<HTMLElement>(null);
+  useEffect(() => lens(nav.current), []);
   const groupFor = (path: string) =>
     groups.find(([name, list]) => name !== "Overview" && list.some((one) => one.path === path))?.[0];
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
@@ -248,7 +256,7 @@ function Sidebar({
   return (
     <nav
       ref={nav}
-      className={`hq-sidebar ${small ? "is-small" : ""} is-${mode} ${mode === "rail" && !small ? "is-peek" : ""}`}
+      className={`hq-sidebar glass ${small ? "is-small" : ""} is-${mode} ${mode === "rail" && !small ? "is-peek" : ""}`}
       aria-label="Nest HQ"
       {...peekProps}
     >
@@ -269,27 +277,25 @@ function Sidebar({
         )}
         {mode === "drawer" && <IconButton icon="close" label="Close the menu" onClick={onClose} />}
       </div>
-      {role !== "owner" && (
-        <Menu
-          className="workspace"
-          triggerClass="workspace-button"
-          label="Workspace: JVC portfolio"
-          options={[
-            { label: "JVC portfolio", meta: "✓ 8 units", onSelect: () => {} },
-            {
-              label: "Add a building…",
-              meta: "Soon",
-              onSelect: () => hq.showToast({ message: "More buildings can be added once the client confirms them." }),
-            },
-          ]}
-        >
-          <span className="workspace-mark" aria-hidden="true">
-            JV
-          </span>
-          <span>JVC portfolio</span>
-          <Icon name="chevron" size={14} />
-        </Menu>
-      )}
+      <Menu
+        className="workspace"
+        triggerClass="workspace-button"
+        label="Workspace: JVC portfolio"
+        options={[
+          { label: "JVC portfolio", meta: "✓ 8 units", onSelect: () => {} },
+          {
+            label: "Add a building…",
+            meta: "Soon",
+            onSelect: () => hq.showToast({ message: "More buildings can be added once the client confirms them." }),
+          },
+        ]}
+      >
+        <span className="workspace-mark" aria-hidden="true">
+          JV
+        </span>
+        <span>JVC portfolio</span>
+        <Icon name="chevron" size={14} />
+      </Menu>
       <div className="hq-nav">
         {groups.map(([name, list]) => {
           const allowed = list.filter(({ path }) => canOpen(role, path));
@@ -330,7 +336,7 @@ function Sidebar({
               <span>Help & shortcuts</span>
             </button>
           </li>
-          {canOpen(role, "settings") && extra.map(item)}
+          {extra.filter(({ path }) => canOpen(role, path)).map(item)}
         </ul>
         <AccountMenu card />
       </div>
@@ -338,29 +344,20 @@ function Sidebar({
   );
 }
 
-/** Role switching, density, theme and sign out. The same menu sits on the sidebar card and the top bar. */
+/** Viewing as a role, density, theme and sign out. The same menu sits on the sidebar card and the top bar. */
 function AccountMenu({ card = false }: { card?: boolean }) {
   const { role, setRole, me, density, setDensity, theme, setTheme } = useHq();
   // Touch sizes keep their roomy rows, so the density choice only shows with a mouse-sized layout.
   const touch = isTouch(useLayout());
   return (
     <Menu
-      label={`Account: ${me}, ${roles[role].label}`}
+      label={`Account: ${me}, ${roleName(role)}`}
       className={card ? "user-menu is-card" : "user-menu"}
       triggerClass={card ? "user-card" : "user-avatar"}
       options={[
-        ...(Object.keys(roles) as Role[]).map((key) => ({
-          label: `View as ${roles[key].label.toLowerCase()}`,
-          meta: key === role ? "✓" : "",
-          onSelect: () => {
-            if (key === "owner") {
-              navigate("/owner?as=o2");
-              return;
-            }
-            setRole(key);
-            navigate("/hq");
-          },
-        })),
+        role === SUPER
+          ? { label: "View as another role…", onSelect: () => navigate("/hq/roles/as") }
+          : { label: "Back to super admin", onSelect: () => setRole(SUPER) },
         ...(touch
           ? []
           : [
@@ -374,7 +371,14 @@ function AccountMenu({ card = false }: { card?: boolean }) {
           onSelect: () => setTheme(theme === "dark" ? "light" : "dark"),
         },
         { label: "Mobile app preview", onSelect: () => navigate("/hq/app") },
-        { label: "Sign out", onSelect: () => navigate("/hq/sign-in") },
+        {
+          label: "Sign out",
+          onSelect: () => {
+            // Looking as another role ends with the visit.
+            setRole(SUPER);
+            navigate("/hq/sign-in");
+          },
+        },
       ]}
     >
       <Avatar name={me} size={32} />
@@ -382,7 +386,7 @@ function AccountMenu({ card = false }: { card?: boolean }) {
         <>
           <span>
             <strong>{me}</strong>
-            {roles[role].label}
+            {roleName(role)}
           </span>
           <Icon name="dots" size={16} />
         </>
@@ -400,7 +404,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ["Esc", "Close the side panel, a menu or a dialog"],
   ];
   return (
-    <Dialog title="Help & shortcuts" className="shortcuts" onClose={onClose}>
+    <Drawer title="Help & shortcuts" icon="info" onClose={onClose}>
       <dl className="shortcut-list">
         {rows.map(([keys, what]) => (
           <div key={keys}>
@@ -417,13 +421,14 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
         Every drag on the calendar has a menu alternative, and each status can be changed from its pill
         with the keyboard.
       </p>
-    </Dialog>
+    </Drawer>
   );
 }
 
 /** ⌘K. Finds bookings, guests, units, owners and pages, limited to what the role may open. */
 function Palette({ onClose }: { onClose: () => void }) {
   const { bookings, setOpen, role, flow } = useHq();
+  const { roles, people } = useRoles();
   const [term, setTerm] = useState("");
   const [at, setAt] = useState(0);
   const wanted = term.trim().toLowerCase();
@@ -465,6 +470,28 @@ function Palette({ onClose }: { onClose: () => void }) {
             detail: `${owner.status} · ${flow.listings.filter(({ ownerId }) => ownerId === owner.id).length} listings`,
             run: () => navigate(`/hq/owners/${owner.id}`),
           }))
+      : []),
+    ...(can("roles") && wanted
+      ? [
+          ...people
+            .filter((one) => has(one.name, one.email))
+            .slice(0, 4)
+            .map((one) => ({
+              group: "Team",
+              label: one.name,
+              detail: roleName(one.role),
+              run: () => navigate(`/hq/roles/p/${one.id}`),
+            })),
+          ...roles
+            .filter(({ name }) => has(name))
+            .slice(0, 3)
+            .map(({ id, name, about }) => ({
+              group: "Roles",
+              label: name,
+              detail: about,
+              run: () => navigate(`/hq/roles/${id}`),
+            })),
+        ]
       : []),
     ...screens
       .filter((screen) => can(screen.path) && has(screen.label))
@@ -550,7 +577,7 @@ function TopBar({
   onMenu?: () => void;
 }) {
   const hq = useHq();
-  const { role } = hq;
+  const { role, may } = hq;
   const touch = isTouch(layout);
   const title = crumbs.at(-1)?.label ?? "";
   // A detail page on a phone gets a back arrow to its list instead of the logo.
@@ -564,7 +591,10 @@ function TopBar({
     const keys = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "c" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]"))
+      if (
+        target.closest("input, textarea, select, [contenteditable]") ||
+        document.querySelector("dialog[open], #hq-inspector > .inspector")
+      )
         return;
       event.preventDefault();
       create.current?.querySelector("button")?.click();
@@ -573,17 +603,14 @@ function TopBar({
     return () => window.removeEventListener("keydown", keys);
   }, []);
   const options = [
-    ...(can("bookings") && role !== "finance"
-      ? [
-          { label: "Booking", meta: "B", onSelect: () => navigate("/hq/bookings/new") },
-          { label: "Block dates", onSelect: () => navigate("/hq/bookings/new?type=blocked") },
-        ]
-      : []),
-    ...(can("operations")
-      ? [{ label: "Task", onSelect: () => navigate("/hq/operations?new=1") }]
-      : []),
-    ...(can("leads") ? [{ label: "Owner lead", onSelect: () => navigate("/hq/leads") }] : []),
-    ...(can("website") ? [{ label: "Article", onSelect: () => navigate("/hq/website") }] : []),
+    ...(may("bookings.add") ? [{ label: "Booking", meta: "B", onSelect: () => navigate("/hq/bookings/new") }] : []),
+    ...(may("calendar.block") ? [{ label: "Block dates", onSelect: () => navigate("/hq/bookings/new?type=blocked") }] : []),
+    ...(may("operations.add") ? [{ label: "Task", onSelect: () => navigate("/hq/operations?new=1") }] : []),
+    ...(may("leads.add") ? [{ label: "Owner lead", onSelect: () => navigate("/hq/leads?new=1") }] : []),
+    ...(may("properties.add") ? [{ label: "Property", onSelect: () => navigate("/hq/properties?new=1") }] : []),
+    ...(may("owners.invite") ? [{ label: "Owner invite", onSelect: () => navigate("/hq/owners?new=1") }] : []),
+    ...(may("website.add") ? [{ label: "Article", onSelect: () => navigate("/hq/website?new=1") }] : []),
+    ...(can("roles") ? [{ label: "Teammate", onSelect: () => navigate("/hq/roles/invite") }] : []),
   ];
   return (
     <header className={`hq-top is-${layout}`}>
@@ -628,37 +655,54 @@ function TopBar({
         ))}
       <div className="hq-top-end">
         {layout !== "phone" && <span className="sample-flag">Sample data</span>}
-        {!owner && touch && <IconButton icon="search" label="Search" onClick={onSearch} />}
-        {!owner && (
-          <>
-            <div className="bell">
-              <IconButton
-                icon="bell"
-                label={`Notifications, ${alerts.length} open`}
-                aria-expanded={bell}
-                onClick={() => setBell(!bell)}
-              />
-              {alerts.length > 0 && <span aria-hidden="true" />}
-              {bell && (
-                <div
-                  className="bell-panel"
-                  onKeyDown={(event) => event.key === "Escape" && setBell(false)}
-                >
-                  <AlertList onAct={() => setBell(false)} />
+        <div className="top-group">
+          {!owner && touch && <IconButton icon="search" label="Search" onClick={onSearch} />}
+          {!owner && (
+            <>
+              <div className="bell">
+                <IconButton
+                  icon="bell"
+                  label={`Notifications, ${alerts.length} open`}
+                  onClick={() => setBell(true)}
+                />
+                {alerts.length > 0 && <span aria-hidden="true" />}
+                {bell && (
+                  <Drawer
+                    title="Notifications"
+                    icon="bell"
+                    sub={alerts.length ? `${alerts.length} need you` : undefined}
+                    onClose={() => setBell(false)}
+                    footer={
+                      can("settings") && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setBell(false);
+                            navigate("/hq/settings/alerts");
+                          }}
+                        >
+                          <Icon name="gear" size={16} />
+                          Notification settings
+                        </Button>
+                      )
+                    }
+                  >
+                    <AlertList onAct={() => setBell(false)} />
+                  </Drawer>
+                )}
+              </div>
+              {options.length > 0 && (
+                <div ref={create}>
+                  <Menu label="Create (C)" triggerClass="icon-btn create-btn" className="create-menu" options={options}>
+                    <Icon name="plus" size={18} />
+                  </Menu>
                 </div>
               )}
-            </div>
-            {options.length > 0 && (
-              <div ref={create}>
-                <Menu label="Create (C)" triggerClass="icon-btn create-btn" className="create-menu" options={options}>
-                  <Icon name="plus" size={18} />
-                </Menu>
-              </div>
-            )}
-          </>
-        )}
-        {/* On a phone staff reach the account menu from "More"; owners have no "More", so it stays here. */}
-        {(layout !== "phone" || owner) && <AccountMenu />}
+            </>
+          )}
+          {/* On a phone staff reach the account menu from "More"; owners have no "More", so it stays here. */}
+          {(layout !== "phone" || owner) && <AccountMenu />}
+        </div>
       </div>
     </header>
   );
@@ -669,7 +713,7 @@ function TabBar({ current, onMore, moreOpen }: { current: string; onMore: () => 
   const { role } = useHq();
   const { counts, urgent } = useNavCounts();
   const order =
-    role === "ops"
+    canOpen(role, "operations") && !canOpen(role, "bookings")
       ? ["", "operations", "calendar", "properties"]
       : ["", "calendar", "inbox", "operations", "bookings", "payments", "leads", "reviews", "website", "properties"];
   const names: Record<string, string> = { "": "Today", operations: "Tasks" };
@@ -679,7 +723,7 @@ function TabBar({ current, onMore, moreOpen }: { current: string; onMore: () => 
     .map((path) => screens.find((one) => one.path === path)!);
   const onTab = tabs.some(({ path }) => path === current);
   return (
-    <nav className="hq-tabbar" aria-label="Main">
+    <nav className="hq-tabbar glass" ref={lens} aria-label="Main">
       <ul>
         {tabs.map(({ path, label, icon }) => (
           <li key={path}>
@@ -826,8 +870,43 @@ export function HqToast() {
   );
 }
 
-function Frame({ path }: { path: string }) {
-  const { role, density, theme, open, booking, me, setRole, flow } = useHq();
+/** A super admin looking at Nest HQ as someone else can always tell, and get back. */
+function ViewingAs() {
+  const { role, setRole, me } = useHq();
+  return (
+    <div className="view-as" role="region" aria-label="Viewing as another role">
+      <Icon name="eye" size={16} />
+      <p>
+        You’re viewing Nest HQ as <strong>{roleName(role)}</strong>
+        <span>, the way {me} sees it</span>.
+      </p>
+      <Button variant="secondary" onClick={() => setRole(SUPER)}>
+        Back to super admin
+      </Button>
+    </div>
+  );
+}
+
+/** What an address opens in the side panel, over the page it was opened from. */
+const inPanel = (first: string, [id]: string[]) =>
+  first === "settings" ||
+  (first === "bookings" && id === "new") ||
+  (["owners", "properties", "leads", "roles"].includes(first) && !!id);
+
+function Frame({ path: address }: { path: string }) {
+  const { role, density, theme, open, booking, me, may } = useHq();
+  const [asked = "", ...askedRest] = address.split("/").slice(2);
+  /** One form adds bookings and blocks dates, and a role may have either. */
+  const adding = asked === "bookings" && askedRest[0] === "new";
+  const panel =
+    inPanel(asked, askedRest) &&
+    (adding ? may("bookings.add") || may("calendar.block") : canOpen(role, asked));
+  // The page itself. With a panel open it is the one underneath, and it stays as it was.
+  const { path, close } = usePageUnder(
+    address,
+    panel,
+    asked === "settings" ? "/hq" : adding && !canOpen(role, asked) ? "/hq/calendar" : `/hq/${asked}`,
+  );
   const [first = "", ...rest] = path.split("/").slice(2);
   const layout = useLayout();
   // On wide screens the menu can be narrowed to the icon rail, and that choice is remembered.
@@ -844,7 +923,7 @@ function Frame({ path }: { path: string }) {
   useEffect(() => {
     setMenu(false);
     setPeek(false);
-  }, [path, layout]);
+  }, [address, layout]);
   const main = useRef<HTMLElement>(null);
   const screen = screens.find((one) => one.path === first);
   useEffect(() => {
@@ -871,119 +950,131 @@ function Frame({ path }: { path: string }) {
     else url.searchParams.delete("selected");
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
   }, [open?.ref]);
-  const wrap = (children: ReactNode, name = "") => (
-    <div className={`hq ${name}`} data-theme={theme} data-density={density}>
+  const wrap = (children: ReactNode) => (
+    <div className="hq" data-theme={theme} data-density={density}>
       {children}
-      <HqToast />
     </div>
   );
-  if (first === "sign-in") return wrap(<SignIn />);
+  const plain = (children: ReactNode) =>
+    wrap(
+      <>
+        {children}
+        <HqToast />
+      </>,
+    );
+  if (first === "sign-in") return plain(<SignIn />);
   // The phone app is a separate preview. On a small screen the admin below reflows instead.
-  if (first === "app") return wrap(<MobileApp framed={layout !== "phone"} />);
-  // The owner role lives in its own portal now. An old saved choice moves there.
-  if (role === "owner") {
-    setTimeout(() => {
-      setRole("admin");
-      navigate("/owner?as=o2");
-    });
-    return null;
-  }
-  const allowed = screen && canOpen(role, first);
-  const detailName = () => {
-    if (first === "owners") {
-      const owner = accountById(flow, rest[0]);
-      return owner ? (rest[1] === "review" ? `${owner.name}: application` : owner.name) : rest[0];
-    }
-    if (first === "properties" && rest[0] === "l") return listingById(flow, rest[1] ?? "")?.content.title || "Listing";
-    if (first === "properties") return unitById(rest[0])?.code ?? rest[0];
-    if (first === "settings") return settingsLabel(rest[0]) || rest[0];
-    return booking(rest[0])?.ref ?? rest[0];
-  };
-  const detail = rest[0] && rest[0] !== "new" ? detailName() : rest[0] === "new" ? "New" : "";
+  if (first === "app") return plain(<MobileApp framed={layout !== "phone"} />);
+  const allowed = screen && canOpen(role, first) && !(first === "bookings" && rest[0] === "new");
+  const detail = rest[0] ? (booking(rest[0])?.ref ?? rest[0]) : "";
   const crumbs = allowed
     ? [
         { label: screen.label, to: `/hq${screen.path && `/${screen.path}`}` },
         ...(detail ? [{ label: detail }] : []),
       ]
     : [{ label: "Not found" }];
-  // Settings keeps its heading in a section, so the menu of sections stays in one place.
-  const pageHead = allowed && !screen.bare && (!detail || first === "settings");
+  const pageHead = allowed && !screen.bare && !detail;
+  const panelView = () => {
+    const [id, sub] = askedRest;
+    if (asked === "settings") return <Settings section={id} onClose={close} />;
+    if (asked === "bookings") return <NewBooking onClose={close} />;
+    if (asked === "roles") return <RolesPanel key={address} rest={askedRest} onClose={close} />;
+    const [icon, title, about]: [IconName, string, string] =
+      asked === "owners"
+        ? sub === "review"
+          ? ["users", "Owner application", "Check it, then approve or ask for more."]
+          : ["users", "Owner", "Homes, bookings, payouts and messages."]
+        : asked === "leads"
+          ? ["sparkle", "Owner lead", "Details, notes and an income estimate."]
+          : id === "l"
+            ? ["building", "Listing", "What guests will see, checks and your decision."]
+            : ["building", "Property", "Details, listing, photos and fees."];
+    return (
+      <Drawer title={title} icon={icon} sub={about} page at={address} onClose={close}>
+        {screens.find((one) => one.path === asked)!.view(askedRest)}
+      </Drawer>
+    );
+  };
   return wrap(
     <>
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
-      {layout === "wide" && (
-        <Sidebar current={first} small={small} setSmall={setSmall} onHelp={() => setHelp(true)} />
-      )}
-      {layout === "rail" && (
-        // The slot keeps the rail's width, so a peeking menu covers the page instead of pushing it.
-        <div className="hq-rail-slot">
-          <Sidebar
-            mode="rail"
-            current={first}
-            small={!peek}
-            setSmall={() => {}}
-            onPeek={setPeek}
-            onHelp={() => setHelp(true)}
+      {role !== SUPER && <ViewingAs />}
+      <div className={`hq-shell is-${layout}`}>
+        {layout === "wide" && (
+          <Sidebar current={first} small={small} setSmall={setSmall} onHelp={() => setHelp(true)} />
+        )}
+        {layout === "rail" && (
+          // The slot keeps the rail's width, so a peeking menu covers the page instead of pushing it.
+          <div className="hq-rail-slot">
+            <Sidebar
+              mode="rail"
+              current={first}
+              small={!peek}
+              setSmall={() => {}}
+              onPeek={setPeek}
+              onHelp={() => setHelp(true)}
+            />
+          </div>
+        )}
+        {menu && isTouch(layout) && (
+          <NavDrawer phone={layout === "phone"} onClose={() => setMenu(false)}>
+            <Sidebar
+              mode="drawer"
+              current={first}
+              small={false}
+              setSmall={() => {}}
+              onClose={() => setMenu(false)}
+              onHelp={() => {
+                setMenu(false);
+                setHelp(true);
+              }}
+            />
+          </NavDrawer>
+        )}
+        <div className="hq-page">
+          <TopBar
+            crumbs={crumbs}
+            layout={layout}
+            onMenu={() => setMenu(true)}
+            onSearch={() => setSearching(true)}
           />
-        </div>
-      )}
-      {menu && isTouch(layout) && (
-        <NavDrawer phone={layout === "phone"} onClose={() => setMenu(false)}>
-          <Sidebar
-            mode="drawer"
-            current={first}
-            small={false}
-            setSmall={() => {}}
-            onClose={() => setMenu(false)}
-            onHelp={() => {
-              setMenu(false);
-              setHelp(true);
-            }}
-          />
-        </NavDrawer>
-      )}
-      <div className="hq-page">
-        <TopBar
-          crumbs={crumbs}
-          layout={layout}
-          onMenu={() => setMenu(true)}
-          onSearch={() => setSearching(true)}
-        />
-        {layout === "phone" && <p className="sample-banner">Sample data</p>}
-        <div className="hq-body">
-          <main id="main" tabIndex={-1} ref={main} className={screen?.bare ? "is-bare" : ""}>
-            {pageHead && (
-              <div className="page-head">
-                <div>
-                  <h1>{first === "" ? greeting(me.split(" ")[0]) : screen.label}</h1>
-                  <p>
-                    <span>{fullDay(TODAY)} · Dubai time</span>
-                    <span id="hq-page-context" />
-                  </p>
+          {layout === "phone" && <p className="sample-banner">Sample data</p>}
+          <div className="hq-body">
+            <main id="main" tabIndex={-1} ref={main} className={screen?.bare ? "is-bare" : ""}>
+              {pageHead && (
+                <div className="page-head">
+                  <div>
+                    <h1>{first === "" ? greeting(me.split(" ")[0]) : screen.label}</h1>
+                    <p>
+                      <span>{fullDay(TODAY)} · Dubai time</span>
+                      <span id="hq-page-context" />
+                    </p>
+                  </div>
+                  <div className="page-actions" id="hq-page-actions" />
                 </div>
-                <div className="page-actions" id="hq-page-actions" />
-              </div>
-            )}
-            {allowed ? (
-              screen.view(rest)
-            ) : (
-              <div className="hq-empty">
-                <p>This page doesn’t exist, or your role can’t open it.</p>
-                <Button onClick={() => navigate("/hq")}>Back to the dashboard</Button>
-              </div>
-            )}
-          </main>
-          <div id="hq-inspector" />
+              )}
+              {allowed ? (
+                screen.view(rest)
+              ) : (
+                <div className="hq-empty">
+                  <p>This page doesn’t exist, or your role can’t open it.</p>
+                  <Button onClick={() => navigate("/hq")}>Back to the dashboard</Button>
+                </div>
+              )}
+            </main>
+            <div id="hq-inspector" />
+          </div>
+          {layout === "phone" && <TabBar current={first} moreOpen={menu} onMore={() => setMenu(!menu)} />}
         </div>
-        {layout === "phone" && <TabBar current={first} moreOpen={menu} onMore={() => setMenu(!menu)} />}
+        {panel && panelView()}
+        {open && <BookingDrawer key={open.ref} />}
+        {searching && <Palette onClose={() => setSearching(false)} />}
+        {help && <Shortcuts onClose={() => setHelp(false)} />}
+        <HqToast />
       </div>
-      {open && <BookingDrawer key={open.ref} />}
-      {searching && <Palette onClose={() => setSearching(false)} />}
-      {help && <Shortcuts onClose={() => setHelp(false)} />}
     </>,
-    `hq-shell is-${layout}`,
   );
 }
 const greeting = (name: string) => {

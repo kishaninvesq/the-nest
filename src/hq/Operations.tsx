@@ -11,6 +11,7 @@ import {
   type Cleaning,
   type Task,
 } from "./data";
+import { useQuery } from "../router";
 import { useHq } from "./store";
 import {
   Avatar,
@@ -102,7 +103,8 @@ function TimeBar({
 }
 
 export function TaskChecklist({ task, large = false }: { task: Task; large?: boolean }) {
-  const { updateTask, showToast } = useHq();
+  const { updateTask, showToast, may } = useHq();
+  const works = may("operations.update");
   const set = (index: number, patch: Partial<Task["items"][number]>) => {
     const items = task.items.map((one, i) => (i === index ? { ...one, ...patch } : one));
     const done = items.filter((one) => one.done).length;
@@ -121,28 +123,31 @@ export function TaskChecklist({ task, large = false }: { task: Task; large?: boo
             <input
               type="checkbox"
               checked={item.done}
+              disabled={!works}
               onChange={(event) => set(index, { done: event.target.checked })}
             />
             {item.label}
           </label>
-          <label className="photo-button">
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={(event) => {
-                if (!event.target.files?.length) return;
-                set(index, { photo: true });
-                showToast({ message: "Photo added" });
-              }}
-            />
-            <Icon name={item.photo ? "check" : "camera"} size={18} />
-            <span className={large ? "" : "sr-only"}>
-              {item.photo ? "Photo added" : "Add photo"}
-            </span>
-            <span className="sr-only"> for {item.label}</span>
-          </label>
+          {works && (
+            <label className="photo-button">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={(event) => {
+                  if (!event.target.files?.length) return;
+                  set(index, { photo: true });
+                  showToast({ message: "Photo added" });
+                }}
+              />
+              <Icon name={item.photo ? "check" : "camera"} size={18} />
+              <span className={large ? "" : "sr-only"}>
+                {item.photo ? "Photo added" : "Add photo"}
+              </span>
+              <span className="sr-only"> for {item.label}</span>
+            </label>
+          )}
         </li>
       ))}
     </ul>
@@ -150,17 +155,34 @@ export function TaskChecklist({ task, large = false }: { task: Task; large?: boo
 }
 
 function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { updateTask, approveExpense, showToast, role, record } = useHq();
+  const { updateTask, removeTask, deleted, approveExpense, showToast, may, record } = useHq();
   const [approved, setApproved] = useState(false);
   const closed = task.status === "Done" || task.status === "Ready";
+  const finishes = !closed && may("operations.update");
+  const approves = !!task.cost && closed && may("operations.costs");
+  const deletes = may("operations.delete");
   return (
     <Drawer
       title={task.title}
       status={<TaskChip task={task} />}
       onClose={onClose}
       footer={
+        (finishes || approves || deletes) && (
         <>
-          {!closed && (
+          {deletes && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                onClose();
+                deleted(`the task “${task.title}”`, removeTask(task.id));
+              }}
+            >
+              <Icon name="trash" size={16} />
+              Delete
+            </Button>
+          )}
+          <div className="foot-actions">
+          {finishes && (
             <Button
               variant="dark"
               onClick={() => {
@@ -173,7 +195,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
               {task.type === "Cleaning" ? "Mark ready" : "Mark done"}
             </Button>
           )}
-          {!!task.cost && closed && (role === "admin" || role === "finance") && (
+          {approves && (
             <Button
               variant="secondary"
               disabled={approved}
@@ -186,10 +208,12 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                 setApproved(true);
               }}
             >
-              {approved ? "Cost approved" : `Approve ${aed(task.cost)}`}
+              {approved ? "Cost approved" : `Approve ${aed(task.cost!)}`}
             </Button>
           )}
+          </div>
         </>
+        )
       }
     >
       <Facts
@@ -198,14 +222,17 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           ["Type", task.type],
           ["When", task.window],
           ...(task.cost ? [["Cost", aed(task.cost)] as [string, string]] : []),
+          ...(may("operations.assign") ? [] : [["Assigned to", task.who] as [string, string]]),
         ]}
       />
-      <Choose
-        label="Assigned to"
-        value={task.who}
-        options={cleaners}
-        onChange={(who) => updateTask(task.id, { who })}
-      />
+      {may("operations.assign") && (
+        <Choose
+          label="Assigned to"
+          value={task.who}
+          options={[...new Set([task.who, ...cleaners])]}
+          onChange={(who) => updateTask(task.id, { who })}
+        />
+      )}
       {task.note && (
         <p className="inline-note">
           <Icon name="info" size={16} />
@@ -219,15 +246,17 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
 }
 
 export function NewTask({ onClose }: { onClose: () => void }) {
-  const { addTask, showToast, tasks } = useHq();
+  const { addTask, showToast, tasks, may } = useHq();
+  const assigns = may("operations.assign");
   const [type, setType] = useState<Task["type"]>("Maintenance");
   const [unit, setUnit] = useState(units[0].id);
   const [title, setTitle] = useState("");
-  const [who, setWho] = useState(cleaners[0]);
+  const [who, setWho] = useState(assigns ? cleaners[0] : "Unassigned");
   const [note, setNote] = useState("");
   const add = () => {
     addTask({
-      id: `T-${400 + tasks.length}`,
+      // One up from the last, so a number is never used twice.
+      id: `T-${Math.max(399, ...tasks.map(({ id }) => Number(id.slice(2)) || 0)) + 1}`,
       type,
       unit,
       title: title.trim(),
@@ -238,7 +267,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
       due: 0,
       items: [{ label: title.trim(), done: false }],
     });
-    showToast({ message: `Task given to ${who}` });
+    showToast({ message: assigns ? `Task given to ${who}` : "Task added. Someone will be assigned." });
     onClose();
   };
   return (
@@ -266,7 +295,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
           />
         )}
       </Input>
-      <Choose label="Assign to" value={who} options={cleaners} onChange={setWho} />
+      {assigns && <Choose label="Assign to" value={who} options={cleaners} onChange={setWho} />}
       <Input label="Note" hint="Optional. The cleaner sees it on their phone.">
         {(id) => <textarea id={id} value={note} onChange={(event) => setNote(event.target.value)} />}
       </Input>
@@ -275,12 +304,15 @@ export function NewTask({ onClose }: { onClose: () => void }) {
 }
 
 export function Operations() {
-  const { tasks, updateTask, bookings, stock } = useHq();
+  const { tasks, updateTask, bookings, stock, may } = useHq();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Turnovers today");
-  const [open, setOpen] = useState("");
-  const [adding, setAdding] = useState(() =>
-    new URLSearchParams(window.location.search).has("new"),
-  );
+  // A task has its own address, so the dashboard can open one.
+  const [open, setOpen] = useQuery("task");
+  /** Without the permission, a status is a label and not a menu. */
+  const update = (id: string) =>
+    may("operations.update") ? (status: Task["status"]) => updateTask(id, { status }) : undefined;
+  // The create menu opens the form with ?new=1.
+  const [adding, setAdding] = useQuery("new");
   const turnovers = tasks.filter(({ type, due }) => type === "Cleaning" && due === 0);
   const current = tasks.find(({ id }) => id === open);
   const flagged = (unit: string) =>
@@ -326,14 +358,14 @@ export function Operations() {
             label={`Status of ${one.title}, ${unitById(one.unit).code}`}
             value={one.status as Cleaning}
             options={cleaningPills}
-            onChange={(status) => updateTask(one.id, { status })}
+            onChange={update(one.id)}
           />
         ) : (
           <StatusPill
             label={`Status of ${one.title}`}
             value={maintenanceStage(one.status)}
             options={maintenanceStages}
-            onChange={(status) => updateTask(one.id, { status })}
+            onChange={update(one.id)}
           />
         ),
       sort: (one: Task) => one.status,
@@ -341,12 +373,14 @@ export function Operations() {
   ];
   return (
     <div className="hq-stack">
-      <PageActions>
-        <Button onClick={() => setAdding(true)}>
-          <Icon name="plus" size={16} />
-          Add task
-        </Button>
-      </PageActions>
+      {may("operations.add") && (
+        <PageActions>
+          <Button onClick={() => setAdding("1")}>
+            <Icon name="plus" size={16} />
+            Add task
+          </Button>
+        </PageActions>
+      )}
       <Tabs
         label="Operations"
         tabs={tabs}
@@ -422,7 +456,7 @@ export function Operations() {
                     label={`Cleaning status of ${unit.code}`}
                     value={task.status as Cleaning}
                     options={cleaningPills}
-                    onChange={(status) => updateTask(task.id, { status })}
+                    onChange={update(task.id)}
                   />
                   <button
                     type="button"
@@ -482,7 +516,7 @@ export function Operations() {
                             label={`Status of ${one.title}`}
                             value={maintenanceStage(one.status)}
                             options={maintenanceStages}
-                            onChange={(status) => updateTask(one.id, { status })}
+                            onChange={update(one.id)}
                           />
                         </footer>
                       </li>
@@ -546,7 +580,7 @@ export function Operations() {
         </Card>
       )}
       {current && <TaskDrawer task={current} onClose={() => setOpen("")} />}
-      {adding && <NewTask onClose={() => setAdding(false)} />}
+      {adding && may("operations.add") && <NewTask onClose={() => setAdding("")} />}
     </div>
   );
 }

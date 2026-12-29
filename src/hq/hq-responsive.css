@@ -52,17 +52,9 @@
     --tabbar-h: calc(64px + env(safe-area-inset-bottom));
   }
 }
-.hq .hq-page > .hq-body > main {
-  padding: var(--page-top) var(--page-x) 64px;
-}
-.hq .hq-page > .hq-body > main.is-bare {
-  padding: 0;
-}
 /* The sticky header of a full page bleeds to the edges of whatever padding the size uses. */
 .hq .detail-head {
   top: calc(var(--page-top) * -1);
-  margin: calc(var(--page-top) * -1) calc(var(--page-x) * -1) 0;
-  padding-inline: var(--page-x);
 }
 /* On a phone: picture and name on one line, status under it, then the actions in a row. */
 @media (max-width: 599px) {
@@ -98,6 +90,13 @@
   .hq .detail-head :is(.detail-actions, .page-actions) > * {
     flex: none;
   }
+  /* With nothing but “…” it stays beside the state. */
+  .hq .detail-head > .detail-actions:has(> .menu-wrap:only-child) {
+    flex: none;
+    margin: 0 0 0 auto;
+    padding: 0;
+    overflow: visible;
+  }
   /* Column settings mean nothing once rows are cards. */
   .hq .column-menu {
     display: none;
@@ -108,7 +107,6 @@
 
 /* Rail (900–1279): the slot keeps 64 px, the menu widens over the page while it peeks. */
 .hq-rail-slot {
-  position: relative;
   z-index: 40;
   flex: none;
   width: 64px;
@@ -150,21 +148,14 @@
   inset-inline: 0 auto;
   width: 280px;
   max-width: calc(100vw - 48px);
-  height: 100dvh;
   max-height: none;
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--bg-sidebar);
   color: var(--t2);
   animation: drawer-in var(--t-panel) var(--ease-out);
 }
-.hq .nav-drawer::backdrop {
-  background: var(--overlay);
-  backdrop-filter: blur(6px);
-}
 .hq .nav-drawer.is-phone {
-  width: 100vw;
   max-width: none;
 }
 .hq .nav-drawer > .hq-sidebar {
@@ -184,19 +175,15 @@
 
 /* Phone tab bar */
 .hq-tabbar {
-  position: relative;
   z-index: 20;
   flex: none;
   padding-block-end: env(safe-area-inset-bottom);
   border-block-start: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg-sidebar) 90%, transparent);
-  backdrop-filter: blur(18px) saturate(1.4);
 }
 .hq-tabbar ul {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  height: 64px;
 }
 .hq-tabbar :is(a, button) {
   display: flex;
@@ -206,14 +193,7 @@
   gap: 3px;
   width: 100%;
   height: 100%;
-  color: var(--t3);
   font: 600 11px/14px var(--font-body);
-}
-.hq-tabbar [aria-current] {
-  color: var(--t1);
-}
-.hq-tabbar [aria-current] .icon {
-  color: var(--gold);
 }
 .tab-icon {
   position: relative;
@@ -222,17 +202,13 @@
 }
 .hq .tab-icon .count {
   position: absolute;
-  inset-block-start: -6px;
-  inset-inline-start: 14px;
-  min-width: 18px;
-  height: 18px;
-  padding-inline: 5px;
-  border: 2px solid var(--bg-sidebar);
-  background: var(--gold);
-  color: var(--bg-sidebar);
+  inset-block-start: -10px;
+  inset-inline-start: 17px;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 4px;
   font-size: 10px;
-  line-height: 14px;
-  box-sizing: content-box;
+  text-align: center;
 }
 .hq .tab-icon .count.is-urgent {
   background: var(--bad);
@@ -299,7 +275,6 @@
 @media (max-width: 1279px) {
   .hq .hq-top {
     grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) auto;
-    padding-inline: var(--page-x) 16px;
   }
   /* Only the last two levels of the trail fit. */
   .hq .crumbs li:not(:nth-last-child(-n + 2)) {
@@ -313,11 +288,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-inline: 8px 8px;
 }
 .hq-top-start {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -342,7 +315,6 @@
 }
 .hq .hq-top.is-phone {
   min-height: calc(56px + env(safe-area-inset-top));
-  padding-block-start: env(safe-area-inset-top);
 }
 .hq .hq-top.is-phone .hq-top-end {
   gap: 0;
@@ -358,19 +330,6 @@
     display: none;
   }
 }
-/* On a phone the bell's panel becomes a sheet under the top bar. */
-@media (max-width: 599px) {
-  .hq .hq-top .bell {
-    position: static;
-  }
-  .hq .bell-panel {
-    position: fixed;
-    inset: 60px 8px auto;
-    width: auto;
-    max-height: calc(100dvh - 60px - var(--tabbar-h) - 16px);
-  }
-}
-
 /* ───────────────────────── 4. Page head ───────────────────────── */
 @media (max-width: 1279px) {
   .hq .page-head h1 {
@@ -425,16 +384,19 @@
     inset-inline-end: 8px;
     width: min(440px, calc(100vw - 56px));
   }
+  .inspector.is-page:not(.is-full) {
+    width: min(640px, calc(100vw - 56px));
+  }
 }
 /* S: the panel is the whole screen, with its close button as the way back. */
 @media (max-width: 599px) {
+  .inspector-expand {
+    display: none;
+  }
   .inspector,
-  .inspector.is-wide {
+  .hq .inspector:is(.is-wide, .is-page, .is-prefs, .is-full) {
     inset: 0;
     width: 100vw;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
   }
   .inspector-scrim {
     display: none;
@@ -442,6 +404,12 @@
   .inspector-head {
     min-height: calc(56px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 4px 0 16px;
+  }
+  .inspector-title p {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .inspector-head .status-pill,
   .inspector-head > .chip {
@@ -524,15 +492,29 @@
 
 /* ───────────────────────── 7. Shared components ───────────────────────── */
 
-/* Segmented controls scroll sideways when they don't fit, with a fade on the edge. */
+/* Segmented controls scroll sideways when they don't fit, with a fade while there is more to see. */
+@property --tabs-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes tabs-fade {
+  from {
+    --tabs-fade: 24px;
+  }
+  to {
+    --tabs-fade: 0px;
+  }
+}
 @media (max-width: 899px) {
   .hq .hq-tabs {
     flex-wrap: nowrap;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 24px);
-    mask-image: linear-gradient(to left, transparent 0, #000 24px);
+    mask-image: linear-gradient(to left, transparent 0, #000 var(--tabs-fade));
+    animation: tabs-fade linear;
+    animation-timeline: scroll(self inline);
   }
   .hq .hq-tabs::-webkit-scrollbar {
     display: none;
@@ -642,8 +624,9 @@
   }
 }
 
-/* Four KPI cards side by side get narrow below 1440: drop the "vs last month" words (still read out). */
-@media (max-width: 1439px) and (min-width: 1024px) {
+/* Four KPI cards side by side get narrow below 1560, and so do the ones on a phone: drop the
+   "vs last month" words (still read out). */
+@media (max-width: 1559px) and (min-width: 1024px), (max-width: 599px) {
   .hq .kpi-row .kpi-change {
     position: relative;
   }
@@ -654,18 +637,30 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+  .hq .kpi-row .sparkline {
+    max-width: 80px;
+  }
+}
+@media (max-width: 1559px) and (min-width: 1024px) {
   .hq .kpi-row .kpi-value {
     font-size: 26px;
     line-height: 34px;
-  }
-  .hq .kpi-row .sparkline {
-    max-width: 80px;
   }
 }
 @media (max-width: 1023px) {
   .hq .kpi-value {
     font-size: 24px;
     line-height: 32px;
+  }
+}
+
+/* The bookings table has ten columns. Closer together they still fit a laptop. */
+@media (max-width: 1559px) and (min-width: 1280px) {
+  .hq .hq-table:has(thead th:nth-child(10)) {
+    font-size: 13px;
+  }
+  .hq .hq-table:has(thead th:nth-child(10)) :is(th, td):not(:first-child) {
+    padding-inline: 6px;
   }
 }
 
@@ -735,11 +730,6 @@
   overflow-x: auto;
 }
 @media (max-width: 599px) {
-  .hq .table-card {
-    border: 0;
-    background: none;
-    box-shadow: none;
-  }
   .hq .table-bar {
     padding-inline: 0;
   }
@@ -771,11 +761,6 @@
     margin-block-end: 8px;
     padding: 14px;
     border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--s1);
-  }
-  .hq .hq-table tbody tr.is-selected {
-    border-color: var(--gold);
   }
   .hq .hq-table tbody tr.group-row {
     display: block;

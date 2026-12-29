@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Icon } from "../nest";
 import { navigate } from "../router";
 import { CodeInput } from "../ui";
+import { lens } from "./glass";
 import { Input } from "./ui";
 
 export function SignIn() {
@@ -11,8 +12,8 @@ export function SignIn() {
   const [tries, setTries] = useState(0);
   const locked = tries >= 5;
   return (
-    <main className="hq-sign-in dark grain" id="main">
-      <div className="card">
+    <main className="hq-sign-in" id="main">
+      <div className="card glass" ref={lens}>
         <p className="hq-brand">
           THE NEST <b>HQ</b>
         </p>

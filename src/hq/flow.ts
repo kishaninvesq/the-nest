@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { imageAlts, photo, studios } from "../nest";
 import type { IconName } from "../nest";
 import { buildings, fromInput, inputDay, owners as legacyOwners, unitById, units, type Unit } from "./data";
+import type { Notify } from "./notify";
 import type { Tone } from "./ui";
 
 /*
@@ -171,7 +172,8 @@ export type OwnerAccount = {
   decision?: { reason: string; message: string };
   review: { checks: Record<string, boolean>; notes: string };
   twoStep: boolean;
-  prefs: Record<string, { email: boolean; whatsapp: boolean }>;
+  /** What the owner chose in Notification settings. Missing until they change something. */
+  notify?: Notify;
   coOwners: { name: string; email: string }[];
 };
 export type ListingPhoto = { id: string; src: string; caption: string; alt: string; hint?: string };
@@ -264,7 +266,7 @@ export type OwnerBlock = {
   note: string;
 };
 export type FlowState = {
-  v: 3;
+  v: 4;
   accounts: OwnerAccount[];
   listings: Listing[];
   notes: FlowNote[];
@@ -447,13 +449,6 @@ export const maskIban = (iban: string) => {
   return clean ? `${clean.slice(0, 2)}•• •••• •••• •••• ${clean.slice(-4)}` : "Not added";
 };
 export const firstName = (name: string) => name.split(" ")[0];
-export const notePrefs = [
-  ["booking", "New bookings"],
-  ["review", "Listing reviews and approvals"],
-  ["permit", "Permit reminders"],
-  ["statement", "Statements and payouts"],
-  ["message", "Messages from the team"],
-] as const;
 
 /* ───────────── Seed ───────────── */
 const countries: Record<string, string> = {
@@ -484,8 +479,6 @@ const blankApp = (name = ""): Application => ({
   payout: { bank: "", holder: "", iban: "", currency: "AED", later: false },
   agreement: { name: "", agreed: false },
 });
-const prefsAll = () =>
-  Object.fromEntries(notePrefs.map(([key]) => [key, { email: true, whatsapp: key !== "message" }]));
 const fullApp = (
   name: string,
   nationality: string,
@@ -523,7 +516,6 @@ const account = (patch: Partial<OwnerAccount> & Pick<OwnerAccount, "id" | "name"
   mode: "Fully managed",
   review: { checks: {}, notes: "" },
   twoStep: false,
-  prefs: prefsAll(),
   coOwners: [],
   ...patch,
 });
@@ -541,11 +533,14 @@ function seedAccounts(): OwnerAccount[] {
       approvedOn: sinceDay[owner.id],
       email: owner.id === "o2" ? "omar@sample.nest" : `${owner.name.split(" ")[0].toLowerCase()}@sample.nest`,
       twoStep: owner.id === "o2",
-      app: fullApp(owner.name, countries[owner.id], {
-        company: owner.id === "o5" ? "Menon Holdings FZE" : undefined,
-        units: String(owner.units.length),
-        iban: ibans[owner.id],
-      }),
+      app: {
+        ...fullApp(owner.name, countries[owner.id], {
+          company: owner.id === "o5" ? "Menon Holdings FZE" : undefined,
+          units: String(owner.units.length),
+          iban: ibans[owner.id],
+        }),
+        agreement: { name: owner.name, agreed: true, signedOn: sinceDay[owner.id] - 2 },
+      },
       review: { checks: Object.fromEntries(reviewChecks.map(([key]) => [key, true])), notes: "" },
       coOwners: owner.id === "o2" ? [{ name: "Rania Haddad", email: "rania@sample.nest" }] : [],
     }),
@@ -825,7 +820,7 @@ const clock = () => `Today ${new Date().toTimeString().slice(0, 5)}`;
 function seed(): FlowState {
   photoCount = 0;
   return {
-    v: 3,
+    v: 4,
     accounts: seedAccounts(),
     listings: seedListings(),
     notes: [
@@ -895,6 +890,83 @@ function seed(): FlowState {
         when: "15 Dec 09:12",
         read: false,
       },
+      {
+        id: "n7",
+        to: "owner",
+        ownerId: "o1",
+        title: "New booking: 3–5 Jan · AED 680 gross",
+        body: "Pool View Studio, booked on Booking.com.",
+        link: "/owner/bookings",
+        via: ["Email", "WhatsApp", "In-app"],
+        when: "Today 08:12",
+        read: false,
+      },
+      {
+        id: "n8",
+        to: "owner",
+        ownerId: "o1",
+        title: "New 5-star review: Pool View Studio",
+        body: "Daan: “Just like the photos.”",
+        link: "/owner/properties/u-309/reviews",
+        via: ["In-app"],
+        when: "14 Dec 12:26",
+        read: false,
+      },
+      {
+        id: "n9",
+        to: "owner",
+        ownerId: "o1",
+        title: "The permit for Sundown Studio has run out",
+        body: "New bookings are paused until we have the renewed one.",
+        link: "/owner/properties/u-610/documents",
+        via: ["Email", "WhatsApp", "In-app"],
+        when: "12 Dec 09:30",
+        read: true,
+      },
+      {
+        id: "n10",
+        to: "owner",
+        ownerId: "o1",
+        title: "New booking: 13–19 Jan · AED 2,100 gross",
+        body: "Sundown Studio, booked on Booking.com.",
+        link: "/owner/bookings",
+        via: ["Email", "WhatsApp", "In-app"],
+        when: "10 Dec 18:32",
+        read: true,
+      },
+      {
+        id: "n11",
+        to: "owner",
+        ownerId: "o1",
+        title: "Your November statement is ready",
+        body: "Open Earnings to see it and download the PDF.",
+        link: "/owner/earnings",
+        via: ["Email", "In-app"],
+        when: "5 Dec 10:00",
+        read: true,
+      },
+      {
+        id: "n12",
+        to: "owner",
+        ownerId: "o3",
+        title: "New 5-star review: Ivory Balcony Studio",
+        body: "Lucía: “Small, but so well thought out.”",
+        link: "/owner/properties/u-508/reviews",
+        via: ["In-app"],
+        when: "13 Dec 10:41",
+        read: false,
+      },
+      {
+        id: "n13",
+        to: "owner",
+        ownerId: "o4",
+        title: "Olive Grove One-Bedroom is with our team",
+        body: "We reply within 2 working days.",
+        link: "/owner/properties/l-olive",
+        via: ["Email", "In-app"],
+        when: "16 Dec 17:05",
+        read: true,
+      },
     ],
     messages: [
       { id: "m1", ownerId: "o2", from: "team", who: "Rohail A.", text: "Hi Omar, the deep clean in Studio 204 is booked for Saturday morning. No action needed.", when: "12 Dec 10:14", seen: true },
@@ -903,6 +975,22 @@ function seed(): FlowState {
       { id: "m4", ownerId: "o2", from: "team", who: "Rohail A.", text: "Your edits to Sage & Sand are with us. The live listing stays as it is until we approve them.", when: "Today 09:05", seen: false },
       { id: "m5", ownerId: "a3", from: "team", who: "Rohail A.", text: "Hi Mei Lin, thanks for applying. We just need the back of your Emirates ID.", when: "15 Dec 09:12", seen: false },
       { id: "m6", ownerId: "o5", from: "team", who: "Theo B.", text: "Two photos need replacing before Cedar & Stone can go live. Details are in the listing.", when: "13 Dec 11:20", seen: true },
+      { id: "m7", ownerId: "o1", from: "team", who: "Rohail A.", text: "Hi Fatima, the permit for Sundown Studio ran out today, so we’ve paused new bookings. Send us the renewed one and it’s back on sale the same day.", when: "12 Dec 09:34", seen: true },
+      { id: "m8", ownerId: "o1", from: "owner", who: "Fatima Al Suwaidi", text: "Thank you. I’ve paid for the renewal and I’ll send the PDF as soon as it arrives.", when: "12 Dec 11:02", seen: true },
+      { id: "m9", ownerId: "o1", from: "team", who: "Grace M.", text: "Pool View is ready for you. Coffee, dates and fresh towels are on the tray. Enjoy your stay.", when: "14 Dec 14:41", file: "welcome-tray-309.jpg", seen: true },
+      { id: "m10", ownerId: "o1", from: "owner", who: "Fatima Al Suwaidi", text: "It looks lovely. Thank you, Grace.", when: "14 Dec 19:20", seen: true },
+      { id: "m11", ownerId: "o1", from: "team", who: "Hassan R.", text: "Your November statement is approved. AED 12,765 will be in your account by 10 January.", when: "Today 09:10", seen: false },
+      { id: "m12", ownerId: "o3", from: "team", who: "Grace M.", text: "The deep clean at Ivory Balcony is done. AED 350 will show on your November statement.", when: "28 Nov 15:10", seen: true },
+      { id: "m13", ownerId: "o3", from: "owner", who: "James Whitfield", text: "Thanks, Grace. How is the sofa holding up?", when: "28 Nov 17:45", seen: true },
+      { id: "m14", ownerId: "o3", from: "team", who: "Grace M.", text: "Like new. We’ve turned it to face the balcony, and guests love it there.", when: "28 Nov 17:58", seen: true },
+      { id: "m15", ownerId: "o3", from: "team", who: "Rohail A.", text: "A quick update: December is 81% booked, and New Year’s Eve is taken.", when: "Today 10:05", seen: false },
+      { id: "m16", ownerId: "o4", from: "team", who: "Hassan R.", text: "Your November statement is approved. AED 12,557 will be in your account by 10 January.", when: "15 Dec 10:20", seen: true },
+      { id: "m17", ownerId: "o4", from: "team", who: "Grace M.", text: "The balcony light at Oak House is fixed. It was a loose fitting.", when: "16 Dec 15:25", seen: true },
+      { id: "m18", ownerId: "o4", from: "owner", who: "Lina Rahman", text: "That was quick. Thank you!", when: "16 Dec 15:40", seen: true },
+      { id: "m19", ownerId: "o4", from: "team", who: "Rohail A.", text: "We have Olive Grove One-Bedroom. We’ll check the details and photos and reply within 2 working days.", when: "16 Dec 17:20", seen: false },
+      { id: "m20", ownerId: "o5", from: "owner", who: "Rajesh Menon", text: "Understood. The photographer is coming back on the 19th.", when: "13 Dec 12:05", seen: true },
+      { id: "m21", ownerId: "o5", from: "team", who: "Theo B.", text: "Good. Daylight with the lamps off works best for the bedroom.", when: "13 Dec 12:20", seen: true },
+      { id: "m22", ownerId: "o5", from: "team", who: "Grace M.", text: "Soft Linen is being cleaned now. Chloe arrives tomorrow for 3 nights.", when: "Today 11:15", seen: false },
     ],
     activity: [
       { id: "v1", ownerId: "o2", who: "Omar Haddad", what: "Sent edits to Sage & Sand Studio for review", when: "Today 08:58" },
@@ -912,6 +1000,11 @@ function seed(): FlowState {
       { id: "v5", ownerId: "o5", who: "Theo B.", what: "Requested changes on Cedar & Stone Studio (2 comments)", when: "13 Dec 11:20" },
       { id: "v6", ownerId: "a3", who: "Rohail A.", what: "Requested info: the back of the Emirates ID", when: "15 Dec 09:12" },
       { id: "v7", ownerId: "o4", who: "Lina Rahman", what: "Submitted Olive Grove One-Bedroom for review", when: "16 Dec 17:05" },
+      { id: "v8", ownerId: "o1", who: "Hassan R.", what: "Approved the November statement", when: "Today 09:08" },
+      { id: "v9", ownerId: "o1", who: "Theo B.", what: "Added new balcony photos to Sundown Studio", when: "10 Dec 17:45" },
+      { id: "v10", ownerId: "o1", who: "Fatima Al Suwaidi", what: "Booked an owner stay in Pool View Studio, 14–19 Dec", when: "2 Dec 20:16" },
+      { id: "v11", ownerId: "o3", who: "Hassan R.", what: "Sent the November statement", when: "5 Dec 10:00" },
+      { id: "v12", ownerId: "o4", who: "Grace M.", what: "Fixed the balcony light at Oak House Studio", when: "16 Dec 15:10" },
     ],
     blocks: [{ id: "b1", listingId: "u-204", start: 26, nights: 3, kind: "owner", note: "Family visit" }],
     session: null,
@@ -920,10 +1013,35 @@ function seed(): FlowState {
 
 /* ───────────── Store ───────────── */
 const KEY = "nest-owner-flow";
+/** Version 4 only added to the samples. Everything done on this device since is kept. */
+function withNewSamples(saved: FlowState): FlowState {
+  const fresh = seed();
+  const kept = <T extends { id: string }>(samples: T[], mine: T[]) => ({
+    samples: samples.map((one) => mine.find(({ id }) => id === one.id) ?? one),
+    added: mine.filter(({ id }) => !samples.some((one) => one.id === id)),
+  });
+  const notes = kept(fresh.notes, saved.notes);
+  const messages = kept(fresh.messages, saved.messages);
+  const activity = kept(fresh.activity, saved.activity);
+  return {
+    ...saved,
+    v: 4,
+    // Long-standing owners signed when they joined, not this week.
+    accounts: saved.accounts.map((one) => {
+      const sample = fresh.accounts.find(({ id, status }) => id === one.id && status === "Approved");
+      return sample ? { ...one, app: { ...one.app, agreement: sample.app.agreement } } : one;
+    }),
+    // Alerts and history run newest first, messages oldest first.
+    notes: [...notes.added, ...notes.samples],
+    messages: [...messages.samples, ...messages.added],
+    activity: [...activity.added, ...activity.samples],
+  };
+}
 function load(): FlowState {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as FlowState | null;
-    if (saved?.v === 3) return saved;
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as (Omit<FlowState, "v"> & { v: number }) | null;
+    if (saved?.v === 4) return saved as FlowState;
+    if (saved?.v === 3) return withNewSamples(saved as FlowState);
   } catch {
     // Unreadable or blocked storage: start from the sample.
   }
@@ -958,7 +1076,13 @@ export function useFlow() {
 export const readFlow = () => state;
 
 /* ───────────── Actions ───────────── */
-const note = (n: Omit<FlowNote, "id" | "when" | "read">): FlowNote => ({ ...n, id: uid("n"), when: clock(), read: false });
+/** An owner who paused notifications, or turned email or WhatsApp off, only sees it in the portal. */
+const sentBy = ({ to, ownerId, via }: Pick<FlowNote, "to" | "ownerId" | "via">) => {
+  const chosen = to === "owner" ? accountOf(ownerId)?.notify : undefined;
+  if (!chosen) return via;
+  return via.filter((one) => one === "In-app" || (!chosen.paused && (one === "Email" ? chosen.email : chosen.whatsapp)));
+};
+const note = (n: Omit<FlowNote, "id" | "when" | "read">): FlowNote => ({ ...n, via: sentBy(n), id: uid("n"), when: clock(), read: false });
 const log = (ownerId: string, who: string, what: string): FlowActivity => ({ id: uid("v"), ownerId, who, what, when: clock() });
 const accountOf = (id: string) => state.accounts.find((one) => one.id === id);
 const listingOf = (id: string) => state.listings.find((one) => one.id === id);
@@ -1105,6 +1229,23 @@ export const flow = {
       ),
       activity: [log(id, who, `Set the owner to ${status}${reason ? `. Reason: ${reason}` : ""}`), ...now.activity],
     }));
+  },
+  /** Ends the agreement and takes the homes off sale. What comes back undoes it. */
+  closeAccount(id: string, who: string) {
+    const one = accountOf(id);
+    if (!one) return () => {};
+    const homes = state.listings.filter(({ ownerId, status }) => ownerId === id && status !== "Archived");
+    set((now) => ({
+      accounts: patchAccount(id, { status: "Closed" }),
+      listings: now.listings.map((home) => (homes.includes(home) ? { ...home, status: "Archived", reason: "Owner account closed" } : home)),
+      activity: [log(id, who, "Closed the account"), ...now.activity],
+    }));
+    return () =>
+      set((now) => ({
+        accounts: patchAccount(id, { status: one.status }),
+        listings: now.listings.map((home) => homes.find((before) => before.id === home.id) ?? home),
+        activity: [log(id, who, "Opened the account again"), ...now.activity],
+      }));
   },
   setMode(id: string, who: string, mode: Mode) {
     set((now) => ({
@@ -1283,6 +1424,29 @@ export const flow = {
         ...now.notes,
       ],
       activity: [log(one.ownerId, who, `Rejected ${onPending ? "the edits to " : ""}${titleOf(one)}. Reason: ${reason}`), ...now.activity],
+    }));
+  },
+  /** Takes a home off for good. Its records stay. What comes back undoes it. */
+  removeListing(id: string, who: string) {
+    const one = listingOf(id);
+    if (!one) return () => {};
+    set((now) => ({
+      listings: patchListing(id, { status: "Archived", reason: "Removed by The Nest", pending: undefined }),
+      activity: [log(one.ownerId, who, `Removed ${titleOf(one)}`), ...now.activity],
+    }));
+    return () =>
+      set((now) => ({
+        listings: patchListing(id, { status: one.status, reason: one.reason, pending: one.pending }),
+        activity: [log(one.ownerId, who, `Put ${titleOf(one)} back`), ...now.activity],
+      }));
+  },
+  /** A removed home comes back off sale, so someone looks at it before guests can book it. */
+  restoreListing(id: string, who: string) {
+    const one = listingOf(id);
+    if (!one) return;
+    set((now) => ({
+      listings: patchListing(id, one.unitId ? { status: "Blocked", reason: "Put back. Check it, then unblock it." } : { status: "Draft", reason: undefined }),
+      activity: [log(one.ownerId, who, `Put ${titleOf(one)} back`), ...now.activity],
     }));
   },
   setListingStatus(id: string, who: string, status: ListingStatus, reason?: string) {

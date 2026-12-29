@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { Dialog } from "../controls";
+import { useEffect, useState, type ReactNode } from "react";
 import { buildings, fullDay, fromInput, inputDay, plural } from "../hq/data";
 import {
   amenityGroups,
   bedKinds,
+  blankContent,
   checkInMethods,
   flow,
   jvcAverage,
@@ -15,31 +15,35 @@ import {
   type ListingContent,
   type WizardStep,
 } from "../hq/flow";
-import { CheckLine, FileField, ListingPreview, PhotoManager, Stepper } from "../hq/flowUi";
-import { Card, Choose, Input, Switch, Tabs } from "../hq/ui";
+import { CheckLine, FileField, ListingPreview, PhotoManager, SavedNote, Stepper } from "../hq/flowUi";
+import { Card, Choose, Drawer, Input, Switch, Tabs, useRoomy, useTabInView } from "../hq/ui";
 import { Button, Icon, IconButton, imageAlts } from "../nest";
 import { navigate } from "../router";
-import { StepErrors, WizardFrame } from "./Apply";
+import { StepErrors } from "./Apply";
 import { useOwner } from "./context";
 
 let lastCreated = 0;
 /** "+ Add property": starts a draft and opens its first step. */
-export function NewListing() {
-  const { me, who, act, readOnly } = useOwner();
+export function NewListing({ onClose }: { onClose: () => void }) {
+  const { me, who, act, readOnly, listings } = useOwner();
   useEffect(() => {
     if (readOnly) {
-      navigate("/owner/properties", { replace: true });
+      act(() => {}); // Says that this view is read-only.
+      onClose();
       return;
     }
     // React's development double-run would otherwise start two drafts.
     if (Date.now() - lastCreated < 1500) return;
     lastCreated = Date.now();
     act(() => {
-      const id = flow.createListing(me.id, who);
+      // A draft nobody has filled in yet is used again, so opening this twice leaves one.
+      const blank = JSON.stringify(blankContent());
+      const unused = listings.find((one) => one.status === "Draft" && JSON.stringify(one.content) === blank);
+      const id = unused?.id ?? flow.createListing(me.id, who);
       navigate(`/owner/properties/${id}/edit/basics`, { replace: true });
     });
   }, []);
-  return <p className="hq-empty">Starting a new listing…</p>;
+  return null;
 }
 
 /** Which step a reviewer's comment belongs to. */
@@ -63,7 +67,25 @@ export const stepForField = (field: string): WizardStep =>
 const times = ["12:00", "13:00", "14:00", "15:00", "16:00", "17:00"];
 const outTimes = ["10:00", "11:00", "12:00"];
 
-export function ListingWizard({ id, step: asked }: { id: string; step?: string }) {
+/** Things a widened panel shows elsewhere. */
+const WhenNarrow = ({ children }: { children: ReactNode }) => (useRoomy() ? null : children);
+/**
+ * The form of one step. With the panel widened it has all the steps on its left, and on its right
+ * what guests will see, which follows the form as you type.
+ */
+function WizardColumns({ steps, preview, children }: { steps: ReactNode; preview: ReactNode; children: ReactNode }) {
+  const roomy = useRoomy();
+  return (
+    <div className={`wizard-columns ${preview ? "" : "is-two"}`}>
+      {roomy && <div className="wizard-side">{steps}</div>}
+      <div className="wizard-form">{children}</div>
+      {roomy && preview}
+    </div>
+  );
+}
+
+/** Adding or fixing a listing, step by step, in the side panel. Every change saves itself. */
+export function ListingWizard({ id, step: asked, onClose }: { id: string; step?: string; onClose: () => void }) {
   const { me, state, act, who } = useOwner();
   const listing = listingById(state, id);
   const keys = wizardSteps.map(([key]) => key) as string[];
@@ -72,19 +94,21 @@ export function ListingWizard({ id, step: asked }: { id: string; step?: string }
   const [preview, setPreview] = useState(false);
   const [device, setDevice] = useState<"Desktop" | "Mobile">("Desktop");
   useEffect(() => setTried(false), [step]);
+  // A home that is already listed is changed on its own page.
+  const listed = !!listing && ["Live", "Paused", "Blocked"].includes(listing.status);
+  useEffect(() => {
+    if (listed) navigate(`/owner/properties/${id}/listing`, { replace: true });
+  }, [listed]);
   if (!listing || listing.ownerId !== me.id)
     return <p className="hq-empty">This listing isn’t in your account.</p>;
-  if (listing.status === "Live" || listing.status === "Paused" || listing.status === "Blocked") {
-    navigate(`/owner/properties/${id}/listing`, { replace: true });
-    return null;
-  }
+  if (listed) return null;
   const c = listing.content;
   const managed = me.mode === "Fully managed";
   const gaps = listingGaps(c, me.mode);
   const at = keys.indexOf(step);
   const locked = listing.status === "Submitted" || listing.status === "In review";
   const set = (patch: Partial<ListingContent>) => act(() => flow.saveListing(id, (now) => ({ ...now, ...patch })));
-  const go = (key: string) => navigate(`/owner/properties/${id}/edit/${key}`);
+  const go = (key: string) => navigate(`/owner/properties/${id}/edit/${key}`, { replace: true });
   const left = wizardSteps.filter(([key]) => key !== "review" && gaps[key].length);
   const comments = listing.comments.filter(({ field }) => stepForField(field) === step);
   const average = jvcAverage;
@@ -118,59 +142,84 @@ export function ListingWizard({ id, step: asked }: { id: string; step?: string }
       <p className="card-note">Unit number and access instructions stay private.</p>
     </div>
   );
+  const steps = (
+    <ListingSteps
+      current={step}
+      gaps={gaps}
+      commentSteps={listing.comments.map(({ field }) => stepForField(field))}
+      onPick={go}
+    />
+  );
   return (
-    <WizardFrame
-      title={title}
-      progress={{ at: at + 1, of: keys.length, label: wizardSteps[at][1] }}
-      saved={listing.savedAt}
-      exit={{ label: "Save and exit", to: "/owner/properties" }}
-      aside={previewPane}
-      rail={
-        <StepRail9
-          current={step}
-          gaps={gaps}
-          commentSteps={listing.comments.map(({ field }) => stepForField(field))}
-          onPick={go}
-        />
-      }
+    <Drawer
+      title={listing.status === "Draft" ? "Add a property" : title}
+      icon={listing.status === "Draft" ? "plus" : "edit"}
+      sub={listing.status === "Draft" && c.title ? c.title : "Saved as you go. Close it and come back at any time."}
+      status={<SavedNote at={listing.savedAt} />}
+      page
+      at={step}
+      className="is-steps"
+      onClose={onClose}
+      bar={<WhenNarrow>{steps}</WhenNarrow>}
       footer={
         <>
-          {at > 0 && (
-            <Button variant="secondary" onClick={() => go(keys[at - 1])}>
-              <Icon name="left" size={16} />
-              Back
+          <WhenNarrow>
+            <Button variant="secondary" onClick={() => setPreview(true)}>
+              <Icon name="eye" size={16} />
+              Preview
             </Button>
-          )}
-          <Button variant="ghost" className="preview-toggle" onClick={() => setPreview(true)}>
-            <Icon name="eye" size={16} />
-            Preview
-          </Button>
-          {step !== "review" ? (
-            <Button
-              onClick={() => {
-                if (gaps[step].length && !locked) return setTried(true);
-                go(keys[at + 1]);
-              }}
-            >
-              Continue
-              <Icon name="right" size={16} />
-            </Button>
-          ) : (
-            <Button
-              disabled={left.length > 0 || locked}
-              onClick={() =>
-                act(() => {
-                  flow.submitListing(id, who);
-                  navigate(`/owner/properties/${id}/submitted`);
-                })
-              }
-            >
-              {listing.status === "Changes requested" ? "Send for review again" : "Submit for review"}
-            </Button>
-          )}
+          </WhenNarrow>
+          <div className="foot-actions">
+            {at > 0 && (
+              <Button variant="secondary" onClick={() => go(keys[at - 1])}>
+                Back
+              </Button>
+            )}
+            {step !== "review" ? (
+              <Button
+                onClick={() => {
+                  if (gaps[step].length && !locked) return setTried(true);
+                  go(keys[at + 1]);
+                }}
+              >
+                Continue
+                <Icon name="right" size={16} />
+              </Button>
+            ) : (
+              <Button
+                disabled={left.length > 0 || locked}
+                onClick={() =>
+                  act(() => {
+                    flow.submitListing(id, who);
+                    navigate(`/owner/properties/${id}/submitted`, { replace: true });
+                  })
+                }
+              >
+                {listing.status === "Changes requested" ? "Send for review again" : "Submit for review"}
+              </Button>
+            )}
+          </div>
         </>
       }
     >
+      <WizardColumns
+        steps={steps}
+        preview={
+          step !== "review" && (
+            <aside className="wizard-aside" aria-label="Guests will see">
+              <p aria-hidden="true">Guests will see</p>
+              <ListingPreview content={c} device="mobile" />
+              <p className="card-note">Unit number and access instructions stay private.</p>
+            </aside>
+          )
+        }
+      >
+      <div className="wizard-heading">
+        <p role="status">
+          Step {at + 1} of {keys.length}
+        </p>
+        <h3>{wizardSteps[at][1]}</h3>
+      </div>
       {locked && (
         <p className="inline-note tone-info">
           <Icon name="clock" size={16} />
@@ -432,7 +481,7 @@ export function ListingWizard({ id, step: asked }: { id: string; step?: string }
           </>
         )}
         {step === "review" && (
-          <div className="hq-stack">
+          <div className="review-pair">
             <Card title="Everything we need">
               <ul className="check-list">
                 {wizardSteps
@@ -475,21 +524,23 @@ export function ListingWizard({ id, step: asked }: { id: string; step?: string }
           </div>
         )}
       </fieldset>
-      {preview && (
-        <Dialog title="Listing preview" className="preview-dialog" onClose={() => setPreview(false)}>
-          {previewPane}
-        </Dialog>
-      )}
       {step === "photos" && c.photos.some(({ hint }) => hint) && (
         <p className="card-note">
           Photos marked “Too dark” or “Low resolution” can still be sent, but our team may ask you to replace them.
         </p>
       )}
-    </WizardFrame>
+      </WizardColumns>
+      {preview && (
+        <Drawer title="Listing preview" icon="eye" onBack={() => setPreview(false)} onClose={() => setPreview(false)}>
+          {previewPane}
+        </Drawer>
+      )}
+    </Drawer>
   );
 }
 
-function StepRail9({
+/** The steps, each with its state as an icon and words: along the top of the panel, or down its side. */
+function ListingSteps({
   current,
   gaps,
   commentSteps,
@@ -501,22 +552,22 @@ function StepRail9({
   onPick: (key: string) => void;
 }) {
   const icons = { done: "check", error: "alert" } as const;
+  const words = { done: "done", error: "has comments", todo: "to do" } as const;
   const left = wizardSteps.some(([key]) => key !== "review" && gaps[key].length);
+  const list = useTabInView<HTMLOListElement>(current);
   return (
-    <nav className="step-rail" aria-label="Listing steps">
-      <ol>
+    <nav className={useRoomy() ? "step-rail" : "step-row"} aria-label="Listing steps">
+      <ol ref={list}>
         {wizardSteps.map(([key, label], index) => {
           const state = commentSteps.includes(key) ? "error" : key === "review" ? (left ? "todo" : "done") : gaps[key].length ? "todo" : "done";
           return (
             <li key={key} className={`is-${state}`}>
               <button type="button" aria-current={current === key ? "step" : undefined} onClick={() => onPick(key)}>
                 <span className="step-mark" aria-hidden="true">
-                  {state === "todo" ? index + 1 : <Icon name={icons[state]} size={14} />}
+                  {state === "todo" ? index + 1 : <Icon name={icons[state]} size={12} />}
                 </span>
-                <span>
-                  {label}
-                  <span className="sr-only">, {state === "done" ? "done" : state === "error" ? "has comments" : "to do"}</span>
-                </span>
+                {label}
+                <span className="sr-only">, {words[state]}</span>
               </button>
             </li>
           );

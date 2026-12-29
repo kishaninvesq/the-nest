@@ -1,0 +1,148 @@
+/*
+ * The Figma view (view.ts). These rules hold only while html has data-figma, so they never touch
+ * the product itself. prepare.ts handles what can't be said in CSS.
+ */
+[data-figma],
+[data-figma] * {
+  scroll-behavior: auto !important;
+}
+[data-figma] :is(*, *::before, *::after) {
+  animation: none !important;
+  transition: none !important;
+}
+/* Nothing that only a screen reader or a click needs: in Figma these would be empty layers. */
+[data-figma] :is(.sr-only, .skip-link, .cookie-banner, .mark input):not(#keep) {
+  display: none !important;
+}
+:root[data-figma] :where(input, textarea)::placeholder {
+  color: #8a837c;
+}
+/* Bars that follow the scrolling stay where they belong. */
+[data-figma] body > #root > :is(header, .site-header),
+[data-figma] .site-header {
+  position: relative !important;
+}
+[data-figma] .inspector-scrim {
+  backdrop-filter: blur(6px);
+}
+
+/* Every surface is one solid colour, so it is one fill in Figma and can be linked to a variable. */
+[data-figma] .hq[data-theme="light"] {
+  --g-channel: #f0eae1;
+  --g-pane: rgb(255 253 250 / 0.78);
+  --g-sheet: #fdfaf6;
+  --g-menu: #fffdfa;
+  --g-card: #ffffff;
+  --g-edge: #e8e1d6;
+  --g-line: #e8e1d6;
+  --g-quiet: #f3ede3;
+  --g-hover: #f3ede3;
+  --g-tag: #fffdfa;
+  --gold-soft: #f4eee5;
+}
+[data-figma] .hq[data-theme="dark"] {
+  --g-channel: #141211;
+  --g-pane: rgb(24 21 20 / 0.72);
+  --g-sheet: #1a1716;
+  --g-menu: #282421;
+  --g-card: #1c1a18;
+  --g-edge: #322d2a;
+  --g-line: #322d2a;
+  --g-quiet: #2f2a27;
+  --g-hover: #2f2a27;
+  --g-tag: #181514;
+  --line: #2a2623;
+  --line-pop: #322d2a;
+  --gold-soft: #342d24;
+  --ok-bg: #233027;
+  --warn-bg: #383023;
+  --bad-bg: #3a2422;
+  --info-bg: #242b36;
+}
+[data-figma] .hq[data-theme],
+[data-figma] .hq .street {
+  --g-cool: transparent;
+  --g-warm: transparent;
+  --g-thick: transparent;
+  --g-glow: transparent;
+  --g-sunk: 0 0 transparent;
+  --g-rim: inset 0 0 0 1px var(--g-edge);
+}
+
+/* Glass is the pane itself: one fill, one line, one blur. No layers before and after it. */
+[data-figma] .hq .glass::before,
+[data-figma] .hq .glass::after,
+[data-figma] .hq .inspector::before,
+[data-figma] .hq .inspector::after,
+[data-figma] .hq-top::before,
+[data-figma] :is(.hq-page, .app)::after {
+  content: none !important;
+}
+[data-figma] .hq .glass:not(#keep) {
+  background: var(--g-pane);
+  box-shadow: inset 0 0 0 1px var(--g-edge), var(--g-float);
+  backdrop-filter: blur(16px);
+}
+[data-figma] .hq .inspector:not(#keep) {
+  background: var(--g-sheet);
+  box-shadow: inset 0 0 0 1px var(--g-edge), var(--g-float);
+}
+[data-figma] .hq :is(.card, .table-card, .kpi, .filter-panel, .sub-card, .pref-card, .inbox, .stat-strip .tile, .thread-compose, .app-tiles > div, .app-list, .app-pushes li) {
+  box-shadow: inset 0 0 0 1px var(--g-edge), var(--g-rest);
+}
+[data-figma] .hq :is(.menu-panel, .column-menu > div, .pick-menu, .legend-pop, .bar-card, .date-range-popover, .bulk-bar, .save-bar, .toast, .dialog, .drawer) {
+  backdrop-filter: none;
+}
+[data-figma] .hq :is(.drawer-body, .hq-nav, nav.hq-tabs, .app > main) {
+  mask: none !important;
+}
+
+/* The chosen tab is a filled button of its own, not a pill that slides behind the names. */
+[data-figma] .hq .hq-tabs::before,
+[data-figma] .hq .hq-nav::before,
+[data-figma] .hq .hq-tabbar ul::before {
+  content: none !important;
+}
+[data-figma] .hq[data-theme] .hq-tabs :is([aria-pressed="true"], [aria-current]),
+[data-figma] .hq .hq-nav ul:not([hidden]) [aria-current]:not(#keep),
+[data-figma] .hq .hq-tabbar [aria-current]:not(#keep) {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+
+/* The page is as long as what is in it. prepare.ts sets --sheet; the panel shares that height. */
+[data-figma] .hq .hq-shell:not(#keep),
+[data-figma] .hq.hq-shell:not(#keep) {
+  height: var(--sheet, 100dvh);
+}
+[data-figma] #hq-inspector {
+  position: absolute;
+}
+
+/* The evening behind the page, as separate layers with one simple gradient each (prepare.ts adds them). */
+[data-figma] .hq .hq-shell[class][class],
+[data-figma] .hq.hq-shell[data-theme][class] {
+  isolation: isolate;
+  background: var(--bg-app);
+}
+.nest-sky {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The before photo is cut to half with a clip on the website. Here it is half as wide. */
+[data-figma] .before-after .before {
+  inset-inline-end: calc(100% - var(--split));
+  clip-path: none;
+}
+[data-figma] .before-after .before p {
+  width: 100%;
+}
+/* Without the bent rim the sign-in card would look thinner than it is. */
+[data-figma] .hq[data-theme="light"] .hq-sign-in .card:not(#keep) {
+  background: rgb(255 253 250 / 0.8);
+}
+[data-figma] .hq[data-theme="dark"] .hq-sign-in .card:not(#keep) {
+  background: rgb(24 21 20 / 0.78);
+}

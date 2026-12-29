@@ -1,0 +1,1328 @@
+/*
+ * Liquid glass, for Nest HQ and the owner portal. Loaded after the other shared styles.
+ *
+ * One idea runs through it: window glass in evening light. Every pane catches cool light along its
+ * top left edge and the sunset along its bottom right, and whatever floats over the page lets the
+ * page show through. Buttons, tabs and switches are not glass: each has one flat, solid colour.
+ * glass.ts bends what is behind the largest panes.
+ *
+ *   1 Colours   2 The evening behind the page   3 Panes   4 Buttons   5 Tabs and switches
+ *   6 The frame   7 Menus and sheets   8 Cards and fields   9 Smaller screens   10 Without glass
+ */
+
+/* ───────────────────────── 1. Colours ───────────────────────── */
+.hq,
+.street {
+  /* The rim of every pane: cool light, warm light, the thickness of the glass, a hairline. */
+  --g-rim:
+    inset 0.6px 0.9px 0.4px -0.1px var(--g-cool), inset -0.6px -0.9px 0.5px -0.1px var(--g-warm),
+    inset 0 0 7px -1px var(--g-thick), 0 0 0 0.5px var(--g-edge);
+}
+.hq {
+  /* A press springs back, and things that travel settle softly. */
+  --press: linear(0, 0.069, 0.237, 0.449, 0.662, 0.849, 0.994, 1.092, 1.146, 1.163, 1.153, 1.127, 1.092, 1.057, 1.026, 1.002, 0.986, 0.977, 0.973, 0.975, 0.985, 0.995, 1.002, 1.004, 1);
+  --glide: linear(0, 0.048, 0.162, 0.306, 0.455, 0.593, 0.714, 0.812, 0.889, 0.945, 0.984, 1.009, 1.023, 1.03, 1.031, 1.026, 1.016, 1.008, 1.003, 1);
+}
+.hq[data-theme="light"] {
+  --g-cool: #fff;
+  --g-warm: rgb(255 208 142 / 0.8);
+  --g-thick: rgb(110 82 44 / 0.15);
+  --g-edge: rgb(74 54 28 / 0.15);
+  /* Buttons: the colour, the colour under the pointer, the hairline round it, and "chosen" */
+  --g-fill: #fff;
+  --g-over: #f4eee4;
+  --g-rule: #ddd4c6;
+  --g-on: #f3e9d7;
+  --g-quiet: rgb(94 70 36 / 0.09);
+  --g-danger: #f9e3e0;
+  --g-danger-over: #f3d2cd;
+  --g-danger-ink: #a53024;
+  --g-drop: 0 1px 1px rgb(70 50 22 / 0.06), 0 5px 12px -6px rgb(70 50 22 / 0.28);
+  --g-float: 0 1px 2px rgb(30 22 14 / 0.1), 0 22px 50px -20px rgb(30 22 14 / 0.42);
+  --g-ink: #1c1917;
+  --g-ink-2: #3f3a35;
+  --g-ink-3: #5c554e;
+  /* See-through panes. The tone lifts a dark sky behind them, so dark words stay readable. */
+  --g-tone: contrast(0.62) brightness(1.24) saturate(1.9);
+  --g-clear: rgb(255 253 250 / 0.24);
+  --g-pane: rgb(255 253 250 / 0.42);
+  --g-glow: rgb(255 255 255 / 0.55);
+  --g-sheet: rgb(253 250 246 / 0.8);
+  --g-menu: rgb(255 253 250 / 0.72);
+  /* The channel a tab or a switch slides in */
+  --g-channel: rgb(94 70 36 / 0.075);
+  --g-sunk: inset 0 0 0 1px rgb(74 54 28 / 0.07);
+  --g-bead: #fff;
+  --g-card: rgb(255 255 255 / 0.74);
+  /* Gold: the main button, and whatever is switched on */
+  --lit: #cda566;
+  --lit-over: #c09650;
+  --lit-ink: #241703;
+}
+.hq[data-theme="dark"] {
+  --g-cool: rgb(255 255 255 / 0.46);
+  --g-warm: rgb(255 204 134 / 0.46);
+  --g-thick: rgb(0 0 0 / 0.22);
+  --g-edge: rgb(0 0 0 / 0.35);
+  --g-fill: #332e2a;
+  --g-over: #433d38;
+  --g-rule: #4c453f;
+  --g-on: #473a28;
+  --g-quiet: rgb(255 255 255 / 0.1);
+  --g-danger: #4b2623;
+  --g-danger-over: #5e302c;
+  --g-danger-ink: #ffb9b1;
+  --g-drop: 0 1px 1px rgb(0 0 0 / 0.35), 0 8px 18px -8px rgb(0 0 0 / 0.75);
+  --g-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 26px 54px -18px rgb(0 0 0 / 0.8);
+  --g-ink: #f5f2ee;
+  --g-ink-2: #d6cfc6;
+  --g-ink-3: #b3aaa0;
+  --g-tone: contrast(0.8) brightness(0.85) saturate(1.7);
+  --g-clear: rgb(24 21 20 / 0.16);
+  --g-pane: rgb(24 21 20 / 0.46);
+  --g-glow: rgb(255 255 255 / 0.12);
+  --g-sheet: rgb(26 23 22 / 0.78);
+  --g-menu: rgb(40 36 33 / 0.7);
+  --g-channel: rgb(0 0 0 / 0.26);
+  --g-sunk: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --g-bead: #433d38;
+  --g-card: rgb(255 255 255 / 0.045);
+  --lit: #d9b57a;
+  --lit-over: #e6c795;
+  --lit-ink: #241703;
+}
+
+/* ───────────────────────── 2. The evening behind the page ───────────────────────── */
+/*
+ * Glass needs something to show. The dusk sky from the owner's front page stands behind the menu,
+ * blue at the top and sunset at the foot, and fades out just past the menu, where the words begin.
+ */
+.hq .hq-shell,
+.hq.hq-shell[data-theme] {
+  background:
+    radial-gradient(40% 46% at 100% 0%, var(--sky-sun), transparent 74%),
+    linear-gradient(90deg, transparent 20px, color-mix(in srgb, var(--bg-app) 88%, transparent) calc(var(--side) + 28px), var(--bg-app) calc(var(--side) + 160px)),
+    linear-gradient(180deg, var(--sky-top), var(--sky-high) 34%, var(--sky-low) 66%, var(--sky-foot));
+}
+[dir="rtl"] .hq .hq-shell,
+[dir="rtl"] .hq.hq-shell[data-theme] {
+  background:
+    radial-gradient(40% 46% at 0% 0%, var(--sky-sun), transparent 74%),
+    linear-gradient(270deg, transparent 20px, color-mix(in srgb, var(--bg-app) 88%, transparent) calc(var(--side) + 28px), var(--bg-app) calc(var(--side) + 160px)),
+    linear-gradient(180deg, var(--sky-top), var(--sky-high) 34%, var(--sky-low) 66%, var(--sky-foot));
+}
+/* With no menu at the side, the sky glows only behind the bars at the top and the bottom. */
+.hq .hq-shell:is(.is-drawer, .is-phone),
+.hq.hq-shell[data-theme]:is(.is-drawer, .is-phone),
+.hq .app,
+.hq .wizard::before {
+  background:
+    radial-gradient(90% 190px at 0% 0%, color-mix(in srgb, var(--sky-top) 62%, transparent), transparent),
+    radial-gradient(80% 190px at 100% 0%, color-mix(in srgb, var(--sky-foot) 62%, transparent), transparent),
+    radial-gradient(130% 170px at 50% 100%, color-mix(in srgb, var(--sky-low) 62%, transparent), transparent),
+    var(--bg-app);
+}
+.hq[data-theme="light"] {
+  --sky-top: #aab3dd;
+  --sky-high: #cdbbd8;
+  --sky-low: #ecc5bd;
+  --sky-foot: #f7d3a4;
+  --sky-sun: rgb(246 186 122 / 0.3);
+  --sky-disc: #ffe6b8;
+}
+.hq[data-theme="dark"] {
+  --sky-top: #1a2148;
+  --sky-high: #33294c;
+  --sky-low: #51323f;
+  --sky-foot: #5e3f2a;
+  --sky-sun: rgb(196 118 66 / 0.2);
+  --sky-disc: #a86d42;
+}
+
+/* Signing in: the sun goes down behind a pane of clear glass. */
+.hq .hq-sign-in {
+  --sun: calc(50% + min(188px, 40vw)) calc(50% + 128px);
+  background:
+    radial-gradient(circle at var(--sun), var(--sky-disc) 118px, transparent 120px),
+    radial-gradient(circle at var(--sun), var(--sky-sun) 118px, transparent 460px),
+    linear-gradient(180deg, var(--sky-top), var(--sky-high) 34%, var(--sky-low) 66%, var(--sky-foot));
+}
+
+/* ───────────────────────── 3. Panes ───────────────────────── */
+/*
+ * Two layers. The first is clear and bends the page at the rim; the second is frosted and covers
+ * the middle. Both are drawn behind the pane, never on it, so a menu inside can still float free.
+ */
+.glass {
+  --bevel: 14;
+  --bend: 16;
+  position: relative;
+  isolation: isolate;
+}
+.glass::before,
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.glass::before {
+  z-index: -2;
+  background: var(--g-clear);
+  box-shadow:
+    inset 1px 1px 0.5px -0.35px var(--g-cool),
+    inset -1px -1px 0.5px -0.35px var(--g-warm),
+    inset 0 0 9px var(--g-glow),
+    0 0 0 0.5px var(--g-edge),
+    var(--g-float);
+  backdrop-filter: blur(var(--g-soft, 0.6px)) var(--lens, blur(0)) var(--g-tone);
+}
+.glass::after {
+  z-index: -1;
+  background: var(--g-pane);
+  backdrop-filter: blur(var(--g-blur, 16px));
+  mask: var(--frost, linear-gradient(#000 0 0)) 0 0 / 100% 100%;
+}
+
+/* ───────────────────────── 4. Buttons ───────────────────────── */
+/* One solid colour each, and one solid shade of it under the pointer. No gradients, no glow. */
+.hq :is(.btn, .icon-btn, .chip-button, .workspace-button, .filter-toggle, .column-menu summary, .date-presets button) {
+  border: 0;
+  border-radius: 999px;
+  transition:
+    scale 500ms var(--press),
+    background-color var(--t-hover),
+    color var(--t-hover);
+}
+.hq :is(.btn, .icon-btn, .chip-button, .workspace-button, .filter-toggle, .column-menu summary, .date-presets button, .user-avatar):active:not(:disabled) {
+  scale: 0.94;
+  transform: none;
+  transition-duration: 110ms;
+}
+.hq[data-theme] :is(.btn-secondary, .chip-button, .workspace-button, .filter-toggle, .column-menu summary, .date-presets button, .stepper .icon-btn, .choice) {
+  border: 0;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+/* The main button */
+.hq[data-theme] :is(.btn-primary, .btn-dark) {
+  background: var(--lit);
+  box-shadow: none;
+  color: var(--lit-ink);
+}
+/* Takes something away */
+.hq[data-theme] .btn-danger {
+  background: var(--g-danger);
+  box-shadow: none;
+  color: var(--g-danger-ink);
+}
+/* Quiet buttons are bare until the pointer reaches them. */
+.hq[data-theme] :is(.btn-ghost, .icon-btn) {
+  background: none;
+  box-shadow: none;
+  color: var(--g-ink-2);
+}
+.hq[data-theme] .stepper .icon-btn {
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+@media (hover: hover) {
+  .hq[data-theme] :is(.btn-secondary, .chip-button, .workspace-button, .filter-toggle, .column-menu summary, .date-presets button, .stepper .icon-btn, .choice):hover:not(:disabled) {
+    background: var(--g-over);
+  }
+  .hq[data-theme] :is(.btn-primary, .btn-dark):hover:not(:disabled) {
+    background: var(--lit-over);
+  }
+  .hq[data-theme] .btn-danger:hover:not(:disabled) {
+    background: var(--g-danger-over);
+  }
+  .hq[data-theme] :is(.btn-ghost, .icon-btn):hover:not(:disabled) {
+    background: var(--g-quiet);
+    color: var(--g-ink);
+  }
+}
+/* A filter that is on, and the option you chose */
+.hq[data-theme] :is(.filter-toggle, .date-presets button).is-active,
+.hq[data-theme] :is(.filter-toggle, .date-presets button).is-active:hover {
+  background: var(--g-on);
+  color: var(--gold-text);
+}
+.hq[data-theme] .choice.is-on,
+.hq[data-theme] .choice.is-on:hover {
+  background: var(--g-on);
+  box-shadow: inset 0 0 0 1.5px var(--gold-text);
+}
+.hq .choice {
+  transition:
+    scale 500ms var(--press),
+    background-color var(--t-hover);
+}
+.hq .choice:active {
+  scale: 0.96;
+  transition-duration: 110ms;
+}
+.hq :is(.btn, .icon-btn):disabled {
+  opacity: 0.45;
+}
+/* Status tags: a flat tint with a hairline, whether or not they open a menu */
+.hq :is(.status-pill, .chip) {
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--tone, var(--t3)) 16%, transparent);
+}
+.hq[data-theme="light"] {
+  --g-tag: rgb(255 253 250 / 0.76);
+}
+.hq[data-theme="dark"] {
+  --g-tag: rgb(24 21 20 / 0.84);
+}
+/* On a photo, or in the top bar with the page passing under them, they are frosted. */
+.hq :is(.unit-photo, .hq-top-end) :is(.status-pill, .chip),
+.hq .hq-top .sample-flag {
+  background: linear-gradient(var(--tone-bg, var(--warn-bg)) 0 0), var(--g-tag);
+  backdrop-filter: blur(10px) saturate(1.6);
+}
+
+/* ───────────────────────── 5. Tabs and switches ───────────────────────── */
+/* A flat channel with one solid pill in it. The pill slides to the tab you choose. */
+.hq .hq-tabs {
+  position: relative;
+  isolation: isolate;
+  gap: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 21px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.hq .hq-tabs :is(button, a) {
+  padding-inline: 14px;
+  border-radius: 999px;
+}
+.hq .inspector nav.hq-tabs a {
+  padding-inline: 11px;
+}
+nav.hq-tabs {
+  scroll-behavior: smooth;
+}
+.hq[data-theme] .hq-tabs :is([aria-pressed="true"], [aria-current]) {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+@supports (anchor-scope: --a) {
+  .hq .hq-tabs {
+    anchor-scope: --tab;
+  }
+  .hq[data-theme] .hq-tabs :is([aria-pressed="true"], [aria-current]) {
+    anchor-name: --tab;
+    background: none;
+    box-shadow: none;
+  }
+  .hq .hq-tabs:has(> :is([aria-pressed="true"], [aria-current]))::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    position-anchor: --tab;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: 999px;
+    background: var(--g-bead);
+    box-shadow: inset 0 0 0 1px var(--g-rule);
+    transition:
+      inset 460ms var(--glide),
+      scale 500ms var(--press);
+  }
+  .hq .hq-tabs:has(> :active)::before {
+    scale: 1.03 1.12;
+    transition-duration: 460ms, 120ms;
+  }
+}
+/* The steps of a form: the same pill marks the one you are on. */
+.hq .step-rail button {
+  border-radius: 14px;
+}
+.hq :is(.step-rail, .step-row) button[aria-current="step"] {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+.hq .hq-tabs .count {
+  color: var(--g-gold);
+}
+.hq[data-theme="dark"] .hq-tabs .count.is-urgent {
+  color: #ffc2ba;
+}
+.hq [aria-current="step"] .step-mark {
+  border-color: var(--g-gold);
+  color: var(--g-gold);
+}
+.hq .switch::before {
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.hq[data-theme="light"] .switch::before {
+  background: rgb(94 70 36 / 0.42);
+}
+.hq[data-theme="dark"] .switch::before {
+  background: rgb(255 255 255 / 0.2);
+}
+.hq[data-theme] .switch[aria-checked="true"]::before {
+  background: var(--lit);
+  box-shadow: none;
+}
+.hq .switch::after {
+  top: 6px;
+  width: 24px;
+  height: 20px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(40 28 12 / 0.3);
+  transition:
+    transform 420ms var(--glide),
+    width 200ms var(--ease-out);
+}
+.hq .switch[aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+[dir="rtl"] .hq .switch[aria-checked="true"]::after {
+  transform: translateX(-14px);
+}
+.hq .switch:active::after {
+  width: 29px;
+}
+.hq .switch[aria-checked="true"]:active::after {
+  transform: translateX(9px);
+}
+[dir="rtl"] .hq .switch[aria-checked="true"]:active::after {
+  transform: translateX(-9px);
+}
+
+/* ───────────────────────── 6. The frame ───────────────────────── */
+/*
+ * The page fills the window, and the menu and the top bar float over it. --side and --top-h are the
+ * room they take: the page keeps its words clear of them, and pictures may run on underneath.
+ */
+@property --side {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.hq-shell {
+  --side: 0px;
+  --top-h: 68px;
+  timeline-scope: --page;
+}
+.hq-shell:is(.is-wide, .is-rail) {
+  --page-top: 12px;
+  transition: --side var(--t-panel) var(--ease-out);
+}
+.hq-shell.is-wide {
+  --side: 244px;
+}
+.hq-shell:is(.is-rail, :has(> .hq-sidebar.is-small)) {
+  --side: 76px;
+}
+/* Inside the side panel there is no menu or top bar to keep clear of. */
+#hq-inspector {
+  --side: 0px;
+  --top-h: 0px;
+  --page-x: 24px;
+  --page-top: 20px;
+}
+.hq .hq-page > .hq-body > main {
+  padding: calc(var(--top-h) + var(--page-top)) var(--page-x) 64px;
+  padding-inline-start: calc(var(--side) + var(--page-x));
+  /* Moving through the page by keyboard never leaves you under the top bar. */
+  scroll-padding-block: calc(var(--top-h) + 8px) 24px;
+  scroll-timeline: --page block;
+}
+/* The inbox is one large pane beside the menu. */
+.hq .hq-page > .hq-body > main.is-bare {
+  padding: var(--top-h) 12px 12px;
+  padding-inline-start: calc(var(--side) + 12px);
+}
+.hq main.is-bare .inbox {
+  border-radius: 20px;
+}
+/* The heading of a full page stays in view and runs on under the menu and the top bar. */
+.hq .detail-head {
+  margin: calc((var(--page-top) + var(--top-h)) * -1) calc(var(--page-x) * -1) 0;
+  margin-inline-start: calc((var(--page-x) + var(--side)) * -1);
+  padding-block-start: max(20px, calc(var(--top-h) + 4px));
+  padding-inline: calc(var(--page-x) + var(--side)) var(--page-x);
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+}
+@media (min-width: 600px) {
+  .hq .detail-head {
+    top: calc((var(--page-top) + var(--top-h)) * -1);
+  }
+}
+/* Its frosted band stops at the menu, so no edge shows through the glass there. */
+.detail-head::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-block-end: 1px solid var(--g-line);
+  background: color-mix(in srgb, var(--bg-app) 76%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  mask: linear-gradient(90deg, transparent calc(var(--side) - 24px), #000 var(--side));
+}
+[dir="rtl"] .detail-head::before {
+  mask: linear-gradient(270deg, transparent calc(var(--side) - 24px), #000 var(--side));
+}
+/* In the side panel the glass behind it is enough, until something slides under. */
+#hq-inspector .detail-head::before {
+  background: color-mix(in srgb, var(--bg-app) 60%, transparent);
+}
+
+/* The menu */
+.hq .hq-sidebar {
+  --focus-color: var(--g-ink);
+  overflow: visible;
+  background: none;
+  color: var(--g-ink-2);
+}
+.hq .hq-sidebar.glass {
+  --bevel: 18;
+  --bend: 40;
+  --g-blur: 24px;
+  border-radius: 26px;
+}
+.hq-shell > .hq-sidebar.is-wide {
+  position: absolute;
+  z-index: 20;
+  inset-block: 12px;
+  inset-inline-start: 12px;
+}
+.hq-rail-slot {
+  position: absolute;
+  inset-block: 12px;
+  inset-inline-start: 12px;
+}
+/* Pushed out over the page there are words behind it, and those should not read backwards. */
+.hq .hq-sidebar.is-peek {
+  --bend: 12;
+  --g-soft: 3px;
+  --g-blur: 28px;
+  box-shadow: none;
+}
+.hq .hq-brand > svg {
+  stroke: var(--g-gold);
+}
+.hq[data-theme="light"] {
+  --g-gold: var(--gold-text);
+}
+.hq[data-theme="dark"] {
+  --g-gold: #e2c592;
+}
+.hq .hq-brand {
+  gap: 8px;
+  padding-inline-start: 6px;
+}
+.hq :is(.hq-brand, .wizard-brand) b {
+  margin-inline-start: 2px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lit);
+  color: var(--lit-ink);
+}
+.hq .hq-brand .icon-btn {
+  color: var(--g-ink-3);
+}
+.hq .hq-sidebar.is-rail.is-small .hq-brand > svg {
+  display: block;
+}
+.hq .is-small .workspace-mark {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+.workspace-button {
+  padding: 4px 12px 4px 5px;
+}
+.hq .workspace-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--g-channel);
+  color: var(--g-gold);
+}
+.hq .hq-nav {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  /* Room for the soft edge of the highlight, which the scrolling would cut off. */
+  margin-inline: -12px;
+  padding: 2px 12px 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.hq :is(.hq-nav-section, .hq-nav-end, .hq-nav .side-tonight),
+.hq .is-small .hq-nav > div + div {
+  border-color: var(--g-line);
+}
+.hq[data-theme="light"] {
+  --g-line: rgb(74 54 28 / 0.13);
+}
+.hq[data-theme="dark"] {
+  --g-line: rgb(255 255 255 / 0.11);
+}
+.hq .hq-nav-group {
+  border-radius: 999px;
+  color: var(--g-ink-2);
+}
+.hq .hq-sidebar :is(.hq-nav-group, .user-card, li :is(a, button)):hover {
+  background: var(--g-hover);
+  color: var(--g-ink);
+}
+.hq[data-theme="light"] {
+  --g-hover: rgb(255 255 255 / 0.42);
+}
+.hq[data-theme="dark"] {
+  --g-hover: rgb(255 255 255 / 0.08);
+}
+.hq .hq-sidebar li :is(a, button) {
+  border-radius: 14px;
+  color: var(--g-ink-2);
+}
+.hq .hq-sidebar .count:not(.is-urgent) {
+  color: var(--g-ink);
+}
+.hq .hq-sidebar .user-card {
+  border-radius: 18px;
+  color: var(--g-ink-3);
+}
+/* Where you are: a solid pill that glides to the page you open. */
+.hq .hq-sidebar li [aria-current],
+.hq .hq-sidebar li [aria-current]:hover {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+.hq .hq-sidebar [aria-current]::before {
+  display: none;
+}
+.hq .hq-sidebar [aria-current] .icon {
+  color: var(--g-gold);
+}
+@supports (anchor-scope: --a) {
+  .hq .hq-nav {
+    anchor-scope: --here;
+  }
+  .hq .hq-nav ul:not([hidden]) [aria-current],
+  .hq .hq-nav ul:not([hidden]) [aria-current]:hover {
+    anchor-name: --here;
+    background: none;
+    box-shadow: none;
+  }
+  .hq .hq-nav:has(ul:not([hidden]) [aria-current])::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    position-anchor: --here;
+    inset-block: anchor(top) anchor(bottom);
+    inset-inline: 12px;
+    border-radius: 14px;
+    background: var(--g-bead);
+    box-shadow: inset 0 0 0 1px var(--g-rule);
+    transition: inset-block 460ms var(--glide);
+  }
+}
+
+/* Small print that lies on the page itself, where some of the sky still shows */
+.hq .page-head p {
+  color: var(--g-ink-3);
+}
+
+/* The top bar: three capsules, and a soft edge where the page slides under them */
+.hq .hq-top {
+  position: absolute;
+  z-index: 15;
+  inset: 0 0 auto;
+  min-height: var(--top-h);
+  padding-inline: calc(var(--side) + var(--page-x) - 14px) calc(var(--page-x) - 12px);
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.hq .hq-top :is(.crumbs, .hq-search, .hq-top-start, .hq-top-end > *) {
+  pointer-events: auto;
+}
+.hq-top::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -18px;
+  background: linear-gradient(color-mix(in srgb, var(--bg-app) 72%, transparent) 30%, transparent);
+  opacity: 0;
+  backdrop-filter: blur(10px);
+  mask: linear-gradient(#000 60%, transparent);
+  pointer-events: none;
+}
+@supports (timeline-scope: --a) {
+  .hq-top::before {
+    animation: top-edge linear both;
+    animation-timeline: --page;
+    animation-range: 0 64px;
+  }
+}
+@supports not (timeline-scope: --a) {
+  .hq-top::before {
+    opacity: 1;
+    background: none;
+  }
+}
+@keyframes top-edge {
+  to {
+    opacity: 1;
+  }
+}
+.hq .hq-top :is(.hq-top-start, .crumbs, .hq-search, .top-group) {
+  position: relative;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+.hq-top .crumbs {
+  justify-self: start;
+  padding-inline: 15px;
+}
+.hq .crumbs :is(a, li + li::before) {
+  color: var(--g-ink-3);
+}
+.hq .crumbs a:hover,
+.hq .top-title {
+  color: var(--g-ink);
+}
+.hq .hq-search {
+  padding-inline: 16px 8px;
+  overflow: visible;
+}
+.hq .hq-top .hq-search:hover {
+  background: var(--g-over);
+}
+.hq .hq-search kbd {
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-channel);
+  color: var(--g-ink-2);
+  padding: 4px 9px;
+}
+.hq-top-end {
+  gap: 8px;
+}
+.hq .hq-top .sample-flag {
+  margin: 0;
+}
+.top-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+.hq .top-group :is(.icon-btn, .user-avatar) {
+  width: 36px;
+  height: 36px;
+}
+.hq .create-btn {
+  border: 0;
+}
+.hq .bell > span {
+  border: 0;
+  inset-block-start: 9px;
+  inset-inline-end: 10px;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.7);
+}
+.hq[data-theme="dark"] .bell > span {
+  box-shadow: 0 0 0 1.5px rgb(24 21 20 / 0.7);
+}
+
+/* ───────────────────────── 7. Menus and sheets ───────────────────────── */
+.hq :is(.menu-panel, .column-menu > div, .pick-menu, .legend-pop, .bar-card, .date-range-popover, .readiness-tip, .hint-tip, .bulk-bar, .save-bar),
+.hq .toast {
+  border: 0;
+  background: var(--g-menu);
+  box-shadow: var(--g-rim), var(--g-float);
+  backdrop-filter: blur(24px) saturate(1.8);
+}
+.hq :is(.menu-panel, .pick-menu, .date-range-popover) {
+  border-radius: 20px;
+}
+.hq :is(.menu-panel, .pick-menu) {
+  padding: 6px;
+}
+.hq :is(.menu-panel, .column-menu > div, .pick-menu, .legend-pop, .date-range-popover) {
+  transform-origin: 50% 0;
+  animation: glass-in 420ms var(--press) backwards;
+}
+.hq .hq-top .menu-panel {
+  transform-origin: calc(100% - 24px) 0;
+}
+.hq .menu-panel.opens-up,
+.hq .user-menu.is-card .menu-panel {
+  transform-origin: 50% 100%;
+}
+@keyframes glass-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+.hq .menu-panel [role="menuitem"] {
+  border-radius: 14px;
+}
+.hq[data-theme] .menu-panel [role="menuitem"]:is(:hover, :focus-visible) {
+  background: var(--g-pick);
+}
+.hq[data-theme="light"] {
+  --g-pick: rgb(94 70 36 / 0.1);
+}
+.hq[data-theme="dark"] {
+  --g-pick: rgb(255 255 255 / 0.11);
+}
+.hq .menu-panel .menu-meta {
+  color: var(--g-gold);
+}
+
+/* The side panel is a thick sheet. What it holds stays solid, so forms are easy to read. */
+.hq .inspector {
+  isolation: isolate;
+  border: 0;
+  border-radius: 26px;
+  background: none;
+  box-shadow: 0 0 0 0.5px var(--g-edge), var(--g-float);
+  /* Only slides. Fading would switch the glass off until it had finished. */
+  animation: sheet-from-side 420ms var(--glide) backwards;
+}
+@keyframes sheet-from-side {
+  from {
+    transform: translateX(calc(100% + 24px));
+  }
+}
+.hq .inspector::before,
+.hq .inspector::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.hq .inspector::before {
+  z-index: -1;
+  background: var(--g-sheet);
+  backdrop-filter: blur(36px) saturate(1.9);
+}
+.hq .inspector::after {
+  z-index: 6;
+  box-shadow:
+    inset 1px 1px 0.5px -0.35px var(--g-cool),
+    inset -1px -1px 0.5px -0.35px var(--g-warm);
+}
+.hq :is(.inspector-head, .inspector-foot) {
+  border: 0;
+  background: none;
+}
+.hq .inspector-tools {
+  gap: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+.hq .inspector-icon {
+  border-radius: 999px;
+}
+/*
+ * What scrolls dissolves under the heading and the buttons, where there is more to see. Not where a
+ * heading stays in view: inside a faded box the frosted band behind it could not blur anything.
+ */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-top {
+  to {
+    --fade-top: 22px;
+  }
+}
+@keyframes fade-end {
+  from {
+    --fade-end: 22px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .hq :is(.inspector:not(.is-roomy) .drawer-body:not(:has(.detail-head, .save-bar)), .inspector.is-roomy .drawer-body:not(:has(.save-bar)), .hq-nav, .app > main) {
+    mask: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
+    animation:
+      fade-top linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 48px,
+      calc(100% - 48px) 100%;
+  }
+  .hq nav.hq-tabs {
+    mask: linear-gradient(90deg, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
+    animation:
+      fade-top linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range:
+      0 32px,
+      calc(100% - 32px) 100%;
+  }
+}
+
+.hq :is(.dialog, .drawer) {
+  border: 0;
+  border-radius: 26px;
+  background: var(--g-sheet);
+  box-shadow: var(--g-rim), var(--g-float);
+  backdrop-filter: blur(36px) saturate(1.9);
+}
+.hq .dialog-heading .icon-btn {
+  border: 0;
+}
+.hq .palette {
+  background: var(--g-menu);
+}
+.hq #palette-results button {
+  border-radius: 14px;
+}
+.hq #palette-results [aria-selected="true"] {
+  background: var(--g-pick);
+}
+/* Lighter than a plain dimmed page, so the glass on top has something to show. */
+.hq :is(.dialog, .drawer, .nav-drawer)::backdrop {
+  background: var(--g-shade);
+  backdrop-filter: none;
+}
+.hq[data-theme="light"] {
+  --g-shade: rgb(64 52 38 / 0.32);
+}
+.hq[data-theme="dark"] {
+  --g-shade: rgb(6 5 5 / 0.58);
+}
+.hq .toast {
+  border-radius: 24px;
+  padding-inline-start: 20px;
+}
+.hq .toast button {
+  border-radius: 999px;
+}
+.hq :is(.bulk-bar, .save-bar) {
+  padding: 7px 7px 7px 20px;
+  border-radius: 999px;
+}
+.hq .save-bar > p {
+  color: var(--t1);
+}
+.hq[data-theme="dark"] .hq-tabs [aria-pressed="true"] .count {
+  color: color-mix(in srgb, var(--gold-text) 80%, #fff);
+}
+.hq .save-bar:has(> p:empty) {
+  padding: 5px;
+}
+
+/* ───────────────────────── 8. Cards and fields ───────────────────────── */
+/* What you read lies on a thin pane that lets the evening through. No blur: it doesn't float. */
+.hq :is(.card, .table-card, .kpi, .filter-panel, .sub-card, .pref-card, .inbox, .stat-strip .tile, .thread-compose, .app-tiles > div, .app-list, .app-pushes li) {
+  border: 0;
+  background: var(--g-card);
+  box-shadow:
+    inset 0.6px 0.9px 0.4px -0.1px var(--g-cool),
+    inset -0.6px -0.9px 0.5px -0.2px color-mix(in srgb, var(--g-warm) 70%, transparent),
+    0 0 0 0.5px var(--g-edge),
+    var(--g-rest);
+}
+.hq[data-theme="light"] {
+  --g-rest: 0 10px 30px -24px rgb(70 50 22 / 0.4);
+}
+.hq[data-theme="dark"] {
+  --g-rest: 0 14px 34px -24px rgb(0 0 0 / 0.9);
+}
+/* A channel that can't sync keeps its red edge. */
+.hq .channel-card.is-error {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--bad) 40%, transparent),
+    var(--g-rest);
+}
+.hq .pref-card {
+  border-radius: 18px;
+}
+.hq .pref-card-icon {
+  border-radius: 14px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.hq .is-open .pref-card-icon {
+  background: var(--lit);
+  box-shadow: none;
+  color: var(--lit-ink);
+}
+/* Boards: a tray for each stage, and a pane of glass for each card in it */
+.hq .board section {
+  border: 0;
+  border-radius: 24px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.hq .board-card {
+  border: 0;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+/* Writing a message: the words and the buttons share one pane. */
+.hq .thread-compose {
+  gap: 0;
+  padding: 6px;
+  border-radius: 24px;
+}
+.hq .thread-compose textarea {
+  padding: 8px 12px;
+  border: 0;
+  outline: 0;
+  background: none;
+  resize: none;
+  field-sizing: content;
+  width: 100%;
+  min-height: 62px;
+  max-height: 200px;
+}
+.hq .thread-compose:has(textarea:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.hq .search-box.search-box input {
+  border-radius: 999px;
+}
+.hq .search-box kbd {
+  border: 0;
+  border-radius: 999px;
+}
+.hq :is(.search-box input, .toolbar select, .view-tools > select, .filter-control) {
+  border-color: transparent;
+  background-color: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.hq .filter-control {
+  border-radius: 999px;
+}
+.hq .filter-caret {
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+.hq :is(.toolbar select, .view-tools > select, .filter-control).is-set {
+  background-color: var(--gold-soft);
+}
+.hq .filter-chip {
+  border: 0;
+  background: var(--g-fill);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+}
+.hq .filter-chip.is-set {
+  background: var(--g-on);
+}
+
+/* ───────────────────────── 9. Smaller screens ───────────────────────── */
+/* The phone's tab bar floats too, and the page runs on below it. */
+.hq .hq-tabbar {
+  --bevel: 18;
+  --bend: 14;
+  --g-soft: 3px;
+  --g-blur: 14px;
+  position: absolute;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom));
+  padding: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  backdrop-filter: none;
+}
+/* Anything can scroll under the tab bar, so its glass is a little milkier. */
+.hq[data-theme="light"] .hq-tabbar {
+  --g-pane: rgb(255 253 250 / 0.58);
+}
+.hq[data-theme="dark"] .hq-tabbar {
+  --g-pane: rgb(24 21 20 / 0.66);
+}
+/* What scrolls softens before it reaches the tab bar. */
+:is(.hq-page, .app)::after {
+  content: "";
+  position: absolute;
+  z-index: 14;
+  inset: auto 0 0;
+  height: calc(var(--tabbar-h) + 18px);
+  backdrop-filter: blur(5px);
+  mask: linear-gradient(transparent, #000 60%);
+  pointer-events: none;
+}
+.hq-page::after {
+  display: none;
+}
+.app {
+  --tabbar-h: calc(64px + max(12px, env(safe-area-inset-bottom)));
+}
+.hq .hq-tabbar ul {
+  position: relative;
+  isolation: isolate;
+  height: 56px;
+}
+.hq .hq-tabbar :is(a, button) {
+  border-radius: 999px;
+  color: var(--g-ink-2);
+}
+.hq .hq-tabbar [aria-current] {
+  background: var(--g-bead);
+  box-shadow: inset 0 0 0 1px var(--g-rule);
+  color: var(--g-ink);
+}
+.hq .hq-tabbar [aria-current] .icon {
+  color: var(--g-gold);
+}
+.hq .tab-icon .count {
+  border: 0;
+  background: var(--lit);
+  color: var(--lit-ink);
+  line-height: 20px;
+}
+@supports (anchor-scope: --a) {
+  .hq .hq-tabbar ul {
+    anchor-scope: --place;
+  }
+  .hq .hq-tabbar [aria-current] {
+    anchor-name: --place;
+    background: none;
+    box-shadow: none;
+  }
+  .hq .hq-tabbar ul:has([aria-current])::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    position-anchor: --place;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: 999px;
+    background: var(--g-bead);
+    box-shadow: inset 0 0 0 1px var(--g-rule);
+    transition:
+      inset 460ms var(--glide),
+      scale 500ms var(--press);
+  }
+  .hq .hq-tabbar ul:has(:active)::before {
+    scale: 1.06 1.1;
+    transition-duration: 460ms, 120ms;
+  }
+}
+@media (max-width: 899px) {
+  .hq .hq-top:is(.is-drawer, .is-phone) {
+    justify-content: space-between;
+    padding-inline: calc(var(--page-x) - 6px);
+  }
+  .hq-top-start {
+    flex: 0 1 auto;
+    padding-inline: 4px 18px;
+  }
+  .hq .top-group :is(.icon-btn, .user-avatar) {
+    width: 44px;
+    height: 44px;
+  }
+  .hq .hq-top .top-group {
+    gap: 0;
+    padding-block: 0;
+  }
+}
+@media (max-width: 599px) {
+  .hq-shell {
+    --top-h: calc(82px + env(safe-area-inset-top));
+    --tabbar-h: calc(64px + max(12px, env(safe-area-inset-bottom)));
+  }
+  .hq .hq-page > .hq-body > main {
+    padding-block-end: calc(var(--tabbar-h) + 28px);
+    scroll-padding-block-end: calc(var(--tabbar-h) + 12px);
+  }
+  .hq .hq-page > .hq-body > main.is-bare {
+    padding-inline: 12px;
+    padding-block-end: calc(var(--tabbar-h) + 8px);
+  }
+  #hq-inspector {
+    --page-x: 16px;
+    --page-top: 16px;
+  }
+  .hq .hq-top.is-phone {
+    padding-block-start: calc(20px + env(safe-area-inset-top));
+  }
+  .hq-page::after {
+    display: block;
+  }
+  /* A page heading isn't sticky here, so it needs no band. Rows are cards of their own. */
+  .hq .detail-head::before {
+    display: none;
+  }
+  .hq[data-theme] .table-card {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .hq .hq-table td .status-pill {
+    white-space: nowrap;
+  }
+  .hq .hq-table tbody tr:not(.group-row) {
+    border-color: transparent;
+    border-radius: 18px;
+    background: var(--g-card);
+    box-shadow: var(--g-rim), var(--g-rest);
+  }
+  .hq .hq-table tbody tr.is-selected {
+    border-color: var(--gold);
+  }
+  /* The names in this chart stay put while it scrolls, on a solid ground. */
+  .hq[data-theme] .today-card {
+    background: var(--s1);
+  }
+  .hq .sample-banner {
+    position: absolute;
+    z-index: 26;
+    inset: 0 0 auto;
+    padding-block: calc(2px + env(safe-area-inset-top)) 2px;
+    pointer-events: none;
+  }
+  .hq :is(.menu-panel, .date-range-popover) {
+    border-radius: 26px;
+    box-shadow:
+      0 0 0 100vmax rgb(0 0 0 / 0.38),
+      var(--g-rim);
+    animation: sheet-up var(--t-panel) var(--ease-out) both;
+  }
+  .hq .date-range-popover {
+    border-radius: 26px 26px 0 0;
+  }
+  .hq .inspector {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .hq .inspector::before {
+    background: var(--bg-app);
+    backdrop-filter: none;
+  }
+  .hq .inspector::after {
+    display: none;
+  }
+  .hq .dialog {
+    border-radius: 26px 26px 0 0;
+  }
+  .hq .palette {
+    border-radius: 0;
+  }
+  .hq :is(.bulk-bar, .save-bar) {
+    border-radius: 26px;
+  }
+}
+/* The menu as a sheet: from the menu button on tablets, from "More" on phones */
+.hq .nav-drawer {
+  inset: 12px auto 12px 12px;
+  overflow: visible;
+  height: auto;
+  background: none;
+  animation: menu-from-side 420ms var(--glide) backwards;
+}
+.hq .nav-drawer.is-phone {
+  inset-inline-end: 12px;
+  width: auto;
+}
+.hq .nav-drawer > .hq-sidebar {
+  --bend: 6;
+  --g-blur: 28px;
+  --g-clear: color-mix(in srgb, var(--g-sheet) 60%, transparent);
+  --g-pane: var(--g-sheet);
+}
+@keyframes menu-from-side {
+  from {
+    transform: translateX(-105%);
+  }
+}
+
+/* ───────────────────────── 10. Without glass ───────────────────────── */
+/* For people who ask their device for solid surfaces, stronger contrast or less movement. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .hq .hq-shell[class],
+  .hq.hq-shell[data-theme][class],
+  .hq :is(.app, .hq-sign-in),
+  .hq .wizard::before {
+    background: var(--bg-app);
+  }
+  .hq[data-theme] {
+    --g-clear: var(--s1);
+    --g-pane: var(--s1);
+    --g-sheet: var(--s1);
+    --g-menu: var(--s1);
+    --g-card: var(--s1);
+    --g-tone: blur(0);
+    --g-blur: 0px;
+  }
+  .hq :is(.menu-panel, .dialog, .drawer, .toast, .bulk-bar, .save-bar),
+  .hq .inspector::before {
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .hq[data-theme] {
+    --g-edge: var(--t2);
+    --g-line: var(--t2);
+    --g-rule: var(--t2);
+  }
+}
+@media (forced-colors: active) {
+  /* This mode draws no shadows, so every pane needs an edge, whatever the rules above say. */
+  .hq :is(.btn, .glass, .crumbs, .hq-search, .top-group, .hq-top-start, .workspace-button, .filter-toggle, .choice, .menu-panel, .inspector, .dialog, .hq-tabs, .card, .kpi, .table-card) {
+    border: 1px solid !important;
+  }
+  .glass::after,
+  .hq .inspector::before {
+    background: Canvas;
+    backdrop-filter: none;
+  }
+  .hq :is(.hq-tabs [aria-pressed="true"], [aria-current]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hq-shell,
+  .hq .switch::after,
+  .hq :is(.btn, .icon-btn, .chip-button, .workspace-button, .choice),
+  .hq :is(.hq-tabs, .hq-nav, .hq-tabbar ul)::before {
+    transition: none;
+  }
+  .hq :is(.btn, .icon-btn, .chip-button, .workspace-button, .user-avatar, .choice):active {
+    scale: none;
+  }
+  .hq :is(.menu-panel, .column-menu > div, .pick-menu, .legend-pop, .date-range-popover, .inspector, .nav-drawer) {
+    animation: none;
+  }
+  /* Nothing fades in with the scrolling, so the soft edge under the top bar is always there. */
+  .hq-top::before {
+    opacity: 1;
+    background: none;
+  }
+}
+@media print {
+  .hq-shell {
+    --side: 0px;
+    --top-h: 0px;
+    background: none;
+  }
+}

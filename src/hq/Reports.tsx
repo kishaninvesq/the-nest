@@ -32,7 +32,7 @@ const ranges = {
 type Range = keyof typeof ranges;
 
 export function Reports() {
-  const { bookings } = useHq();
+  const { bookings, may } = useHq();
   const [range, setRange] = useState<Range>("Month to date");
   const [building, setBuilding] = useState("");
   const [channel, setChannel] = useState<Channel | "">("");
@@ -152,6 +152,8 @@ export function Reports() {
           <Switch label="Compare with the previous period" on={compare} onChange={setCompare} />
           Compare
         </label>
+        {may("download") && (
+        <>
         <Button
           variant="secondary"
           onClick={() =>
@@ -175,6 +177,8 @@ export function Reports() {
           <Icon name="print" size={16} />
           Print or PDF
         </Button>
+        </>
+        )}
       </div>
       <div className="kpi-row">
         <Kpi

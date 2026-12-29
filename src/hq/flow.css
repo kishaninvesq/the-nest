@@ -20,10 +20,7 @@
   width: max-content;
   max-width: 280px;
   padding: 10px 12px;
-  border: 1px solid var(--line-pop);
   border-radius: 10px;
-  background: var(--s3);
-  box-shadow: var(--shadow-l3);
   color: var(--t1);
   font: 400 12px/17px var(--font-body);
   white-space: normal;
@@ -43,8 +40,6 @@
   align-items: center;
   gap: 6px;
   min-height: 30px;
-  padding-inline: 12px;
-  border-radius: 9px;
   color: var(--t2);
   font: 500 13px/18px var(--font-body);
   text-decoration: none;
@@ -55,7 +50,6 @@
 }
 .hq[data-theme] .hq-tabs a[aria-current="page"] {
   background: var(--s3);
-  color: var(--t1);
   box-shadow:
     inset 0 1px 0 var(--hl),
     0 1px 2px rgb(0 0 0 / 0.25);
@@ -185,55 +179,6 @@ nav.hq-tabs {
   object-fit: cover;
 }
 
-/* Waterfall: gross, then what comes off, then net */
-.waterfall {
-  display: grid;
-  gap: 10px;
-}
-.waterfall-bars {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  align-items: end;
-  gap: 8px;
-  height: 96px;
-  padding-block-end: 2px;
-  border-block-end: 1px solid var(--line);
-}
-.waterfall-col {
-  position: relative;
-  height: 100%;
-}
-.waterfall-col > i {
-  position: absolute;
-  inset-inline: 0;
-  border-radius: 4px 4px 2px 2px;
-}
-.waterfall-col > .is-gross {
-  background: var(--line-strong);
-}
-.waterfall-col > .is-cut {
-  background: repeating-linear-gradient(45deg, var(--bad-bg), var(--bad-bg) 4px, color-mix(in srgb, var(--bad) 35%, transparent) 4px, color-mix(in srgb, var(--bad) 35%, transparent) 6px);
-  border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
-}
-.waterfall-col > .is-net {
-  background: var(--gold);
-}
-.waterfall-legend {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.waterfall-legend dt {
-  color: var(--t3);
-  font-size: 11px;
-}
-.waterfall-legend dd {
-  color: var(--t1);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 /* One document slot */
 .file-field {
   display: grid;
@@ -311,10 +256,6 @@ nav.hq-tabs {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.stepper .icon-btn {
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-}
 
 .saved-note {
   display: inline-flex;
@@ -340,7 +281,6 @@ nav.hq-tabs {
   width: 100%;
   min-height: 44px;
   padding: 6px 10px;
-  border-radius: 10px;
   color: var(--t2);
   font-size: 14px;
   text-align: start;
@@ -350,9 +290,6 @@ nav.hq-tabs {
   color: var(--t1);
 }
 .step-rail button[aria-current="step"] {
-  background: var(--s1);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--t1);
   font-weight: 600;
 }
 .step-mark {
@@ -376,10 +313,6 @@ nav.hq-tabs {
   border-color: var(--warn);
   background: var(--warn-bg);
   color: var(--warn);
-}
-.step-rail [aria-current="step"] .step-mark {
-  border-color: var(--gold);
-  color: var(--gold-text);
 }
 
 /* Photos */
@@ -605,9 +538,7 @@ nav.hq-tabs {
   gap: 8px;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: var(--s1);
   color: var(--t1);
   cursor: pointer;
 }
@@ -622,8 +553,6 @@ nav.hq-tabs {
 }
 .hq .choice.is-on {
   border-color: var(--gold);
-  background: var(--gold-soft);
-  box-shadow: inset 0 0 0 1px var(--gold);
 }
 .mode-choice {
   display: grid;
@@ -713,7 +642,7 @@ nav.hq-tabs {
   border-radius: 10px;
   text-align: start;
 }
-.mini-listings button:hover {
+.mini-listings button:hover:not(:disabled) {
   background: var(--s2);
 }
 .mini-listings img {
@@ -722,9 +651,16 @@ nav.hq-tabs {
   border-radius: 6px;
   object-fit: cover;
 }
-.mini-listings span {
+.mini-listings button > span:not(.hint-pill, .pill-pair) {
   display: grid;
   min-width: 0;
+}
+/* Two states don’t fit beside the name, so they stand under it. */
+.mini-listings .pill-pair:has(> :nth-child(2)) {
+  grid-column: 2 / -1;
+}
+.mini-listings .hint-tip {
+  inset-inline: auto 0;
 }
 .mini-listings small {
   color: var(--t3);
@@ -754,6 +690,17 @@ nav.hq-tabs {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* In a side panel the name, state and contact get the whole line, and the buttons the next. */
+@container panel (min-width: 540px) and (max-width: 919px) {
+  .hq .owner-detail-head {
+    align-items: flex-start;
+    row-gap: 12px;
+  }
+  .hq .owner-detail-head > .detail-actions {
+    flex: 1 0 100%;
+    padding-inline-start: 72px;
+  }
+}
 .review-thumb {
   width: 88px;
   height: 64px;
@@ -779,6 +726,164 @@ nav.hq-tabs {
 .activity-list {
   display: grid;
   gap: 10px;
+}
+/* A long log runs in columns, so its short lines don't leave the rest of the panel empty. */
+.is-log .activity-list {
+  display: block;
+  columns: 3 300px;
+  column-gap: 28px;
+}
+.is-log .activity-list li {
+  margin-block-end: 14px;
+  break-inside: avoid;
+}
+/* The parts of a long form, each with whether it is complete. Pressing one goes there. */
+.part-list {
+  display: grid;
+}
+.part-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  border-block-end: 1px solid var(--line);
+  color: var(--t2);
+  font-size: 13px;
+  text-align: start;
+}
+.part-list button:hover {
+  border-color: var(--gold);
+  color: var(--t1);
+}
+.part-list button > span {
+  display: grid;
+}
+.part-list .tone-success {
+  color: var(--ok);
+}
+.part-list .tone-warning {
+  color: var(--warn);
+}
+.review-part {
+  scroll-margin-block-start: 4px;
+}
+/* The road from a first call to a signed owner */
+.lead-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.lead-steps li {
+  position: relative;
+}
+.lead-steps li + li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 20px;
+  inset-inline: calc(-50% + 17px) calc(50% + 17px);
+  height: 1.5px;
+  background: var(--line-strong);
+}
+.lead-steps li:is(.is-done, .is-now)::before {
+  background: var(--gold);
+}
+.lead-steps button {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  width: 100%;
+  padding: 8px 2px 6px;
+  border-radius: 14px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.lead-steps button > span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.lead-steps .is-done button > span {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.lead-steps .is-now button {
+  color: var(--t1);
+  font-weight: 600;
+}
+.lead-steps .is-now button > span {
+  border: 0;
+  background: var(--lit);
+  color: var(--lit-ink);
+}
+.lead-steps button:not(:disabled):hover {
+  background: var(--g-hover);
+  color: var(--t1);
+}
+@container panel (max-width: 539px) {
+  .lead-steps {
+    display: none;
+  }
+}
+/* Homes to compare with */
+.hq .alike-title {
+  margin: 22px 0 4px;
+  color: var(--t2);
+  font: 600 13px/20px var(--font-body);
+}
+.alike li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.alike img {
+  width: 56px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.hq .alike .btn {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: 13px;
+}
+/* The place for the next home */
+.hq .unit-cards .is-new {
+  display: grid;
+}
+.hq .unit-cards .is-new button {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 200px;
+  border: 1.5px dashed var(--line-strong);
+  background: none;
+  box-shadow: none;
+  color: var(--t3);
+  font-size: 13px;
+  text-align: center;
+}
+.hq .unit-cards .is-new button:hover {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.hq .unit-cards .is-new strong {
+  margin-block-start: 6px;
+  color: var(--t1);
+  font: 600 15px/22px var(--font-heading);
 }
 .activity-list li {
   display: grid;
@@ -1042,133 +1147,8 @@ nav.hq-tabs {
   background: var(--s3);
 }
 
-/* A month with stays as bars */
-.month-cal {
-  display: grid;
-  gap: 8px;
-}
-.month-cal-head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-.month-cal-head strong {
-  min-width: 160px;
-  text-align: center;
-  font: 600 15px/1 var(--font-heading);
-}
-.month-cal-days,
-.month-week-dates,
-.month-week-bars {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-.month-cal-days span {
-  padding: 4px;
-  color: var(--t3);
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-}
-.month-cal-weeks {
-  display: grid;
-  border-block-start: 1px solid var(--line);
-}
-.month-week {
-  display: grid;
-  min-height: 72px;
-  border-block-end: 1px solid var(--line);
-}
-.month-week-dates span {
-  padding: 6px 8px;
-  color: var(--t2);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.month-week-dates .is-out {
-  color: var(--t3);
-  opacity: 0.5;
-}
-.month-week-dates .is-today {
-  color: var(--gold-text);
-  font-weight: 700;
-}
-.month-week-bars {
-  align-content: start;
-  gap: 2px 0;
-  padding-block-end: 8px;
-}
-.month-bar {
-  min-width: 0;
-  min-height: 28px;
-  margin-inline: 2px;
-  padding-inline: 8px;
-  overflow: hidden;
-  border-inline-start: 3px solid var(--ch-direct);
-  border-radius: 6px;
-  background: var(--ch-direct-fill);
-  color: var(--ch-direct-text);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.month-bar.is-cont {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-}
-.month-bar.is-airbnb {
-  border-color: var(--ch-airbnb);
-  background: var(--ch-airbnb-fill);
-  color: var(--ch-airbnb-text);
-}
-.month-bar.is-booking {
-  border-color: var(--ch-booking);
-  background: var(--ch-booking-fill);
-  color: var(--ch-booking-text);
-}
-.month-bar.is-manual {
-  border-color: var(--ch-manual);
-  background: var(--ch-manual-fill);
-  color: var(--ch-manual-text);
-}
-.month-bar.is-owner {
-  border-color: var(--ch-owner);
-  background: var(--ch-owner-fill);
-  color: var(--ch-owner-text);
-}
-.month-bar.is-blocked {
-  border-color: var(--ch-blocked);
-  background: repeating-linear-gradient(-45deg, var(--ch-blocked-fill), var(--ch-blocked-fill) 5px, var(--hatch) 5px, var(--hatch) 8px);
-  color: var(--ch-blocked-text);
-}
-.month-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  color: var(--t2);
-  font-size: 12px;
-}
-.month-legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.month-legend i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-.month-legend .is-airbnb { background: var(--ch-airbnb); }
-.month-legend .is-booking { background: var(--ch-booking); }
-.month-legend .is-direct { background: var(--ch-direct); }
-.month-legend .is-owner { background: var(--ch-owner); }
-.month-legend .is-blocked { background: var(--ch-blocked); }
-
-/* A message thread */
-.thread {
+/* A message thread. The inbox has its own, also called "thread", that this must leave alone. */
+.thread:has(> .thread-list) {
   display: grid;
   gap: 12px;
 }
@@ -1219,7 +1199,6 @@ nav.hq-tabs {
 }
 .thread-compose {
   display: grid;
-  gap: 8px;
   padding-block-start: 12px;
   border-block-start: 1px solid var(--line);
 }
@@ -1308,4 +1287,32 @@ nav.hq-tabs {
   .hq .todo-list .btn {
     min-height: 44px;
   }
+}
+
+/* Looking at an owner’s portal, or at Nest HQ as another role. It stands above everything else. */
+.hq:has(> .view-as + .hq-shell) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.hq > .view-as + .hq-shell {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.view-as {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 20px;
+  background: var(--info-bg);
+  color: var(--t1);
+  font-size: 13px;
+}
+.view-as > .icon {
+  color: var(--info);
+}
+.view-as p {
+  flex: 1;
 }

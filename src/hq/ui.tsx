@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import React, { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Dialog, Menu } from "../controls";
 import { save } from "../downloads";
@@ -14,6 +14,7 @@ import {
   type Task,
   type Unit,
 } from "./data";
+import { navigate } from "../router";
 import { useHq } from "./store";
 
 export type Tone = "success" | "warning" | "info" | "error" | "neutral" | "gold";
@@ -241,6 +242,20 @@ export function Tabs<T extends string>({
     </div>
   );
 }
+/** Keeps the current tab in view when a row of tabs is wider than its place. */
+export function useTabInView<T extends HTMLElement>(current: string) {
+  const row = useRef<T>(null);
+  useEffect(() => {
+    const show = () => {
+      const tab = row.current?.querySelector<HTMLElement>("[aria-current]");
+      if (tab) row.current!.scrollTo({ left: tab.offsetLeft - (row.current!.clientWidth - tab.offsetWidth) / 2 });
+    };
+    show();
+    // On a first visit the names change width once the fonts arrive.
+    void document.fonts.ready.then(show);
+  }, [current]);
+  return row;
+}
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="hq-empty">
@@ -360,6 +375,7 @@ export function DataTable<T>({
   const [hidden, setHidden] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
+  const { may } = useHq();
   const key = sort.replace("-", "");
   const by = columns.find((column) => column.key === key)?.sort;
   const sorted = by
@@ -422,10 +438,12 @@ export function DataTable<T>({
                   ))}
                 </div>
               </details>
-              <Button variant="secondary" onClick={exportCsv}>
-                <Icon name="download" size={16} />
-                Export CSV
-              </Button>
+              {may("download") && (
+                <Button variant="secondary" onClick={exportCsv}>
+                  <Icon name="download" size={16} />
+                  Export CSV
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -584,12 +602,21 @@ type DrawerProps = {
   onClose: () => void;
   footer?: ReactNode;
   children: ReactNode;
+  /** Goes back one level inside the panel, such as from Notifications to Settings. */
+  onBack?: () => void;
   /** Moves to the item above or below in the list the panel was opened from. */
   onPrev?: () => void;
   onNext?: () => void;
   /** Opens the full page for this item. */
   onFull?: () => void;
+  /** A bar that stays between the heading and the scrolling part, such as steps. */
+  bar?: ReactNode;
   wide?: boolean;
+  /** Room for a whole page of detail, with a button that widens the panel to the window. */
+  page?: boolean;
+  /** What the panel shows. When it changes, the panel scrolls back to the top. */
+  at?: string;
+  className?: string;
 };
 /**
  * The side panel, for viewing one item or adding one. It floats over the right of the page,
@@ -597,12 +624,47 @@ type DrawerProps = {
  * Outside the shells (the phone app) it falls back to a modal sheet.
  */
 export function Drawer(props: DrawerProps) {
-  const slot = document.getElementById("hq-inspector");
+  // On a direct link the shell's slot appears in the same render, so look again once it's there.
+  const [slot, setSlot] = useState<HTMLElement | null | undefined>(
+    () => document.getElementById("hq-inspector") ?? undefined,
+  );
+  useLayoutEffect(() => {
+    if (slot === undefined) setSlot(document.getElementById("hq-inspector"));
+  }, []);
+  if (slot === undefined) return null;
   return slot ? createPortal(<Inspector {...props} />, slot) : <ModalDrawer {...props} />;
 }
+/** From this width inside a panel there is a column beside the content. hq2026.css has the same number. */
+const roomyFrom = 920;
+const Roomy = createContext(false);
+/** Whether the panel this is in was widened far enough for that column. */
+export const useRoomy = () => useContext(Roomy);
+
+/**
+ * What something is, and everything about it. `side` has its picture, its name and its sections. It
+ * stands above the rest, and beside it once the panel is wide enough, so nothing has to stretch.
+ */
+export function Split({ side, children, className = "" }: { side: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={`split ${className}`}>
+      <div className="split-side">{side}</div>
+      <div className="split-main hq-stack">{children}</div>
+    </div>
+  );
+}
+
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   !!target.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox]");
+const openPanels = () => [...document.querySelectorAll<HTMLElement>("#hq-inspector > .inspector")];
+/** Only the top panel can be used. The page and any panel under it wait until it closes. */
+function lockBehind() {
+  const panels = openPanels();
+  panels.forEach((panel, index) => (panel.inert = index < panels.length - 1));
+  document
+    .querySelectorAll<HTMLElement>("#main, .hq-sidebar, .hq-top, .hq-tabbar, .view-as")
+    .forEach((part) => (part.inert = panels.length > 0));
+}
 function Inspector({
   title,
   icon,
@@ -612,80 +674,137 @@ function Inspector({
   onClose,
   footer,
   children,
+  onBack,
   onPrev,
   onNext,
   onFull,
+  bar,
   wide,
+  page,
+  at,
+  className = "",
 }: DrawerProps) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  // Going from one page to another inside a widened panel, such as Settings to Notifications, keeps it wide.
+  const [full, setFull] = useState(() => !!page && !!document.querySelector("#hq-inspector > .inspector.is-full"));
+  const [roomy, setRoomy] = useState(false);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([entry]) => {
+      setRoomy(entry.contentRect.width >= roomyFrom);
+    });
+    watch.observe(body.current!);
+    return () => watch.disconnect();
+  }, []);
   const keys = useRef({ onClose, onPrev, onNext, onFull });
   keys.current = { onClose, onPrev, onNext, onFull };
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    opener.current ??= document.activeElement as HTMLElement | null;
+    const self = panel.current;
+    lockBehind();
     heading.current?.focus({ preventScroll: true });
     function onKey(event: KeyboardEvent) {
-      // A dialog or menu on top handles its own keys.
+      // A dialog, a menu or another panel on top handles its own keys.
       if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (openPanels().at(-1) !== self) return;
       const { onClose, onPrev, onNext, onFull } = keys.current;
       if (event.key === "Escape") onClose();
       else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && onFull) onFull();
       else if (typing(event.target)) return;
-      else if (event.key === "ArrowUp" && onPrev && panel.current?.contains(document.activeElement))
-        onPrev();
-      else if (event.key === "ArrowDown" && onNext && panel.current?.contains(document.activeElement))
-        onNext();
+      else if (event.key === "ArrowUp" && onPrev && self?.contains(document.activeElement)) onPrev();
+      else if (event.key === "ArrowDown" && onNext && self?.contains(document.activeElement)) onNext();
       else return;
       event.preventDefault();
     }
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (panel.current?.contains(document.activeElement) || document.activeElement === document.body)
-        opener?.isConnected && opener.focus({ preventScroll: true });
+      lockBehind();
+      const lost = document.activeElement === document.body || self?.contains(document.activeElement);
+      if (!lost) return;
+      if (opener.current?.isConnected && opener.current !== document.body)
+        opener.current.focus({ preventScroll: true });
+      else openPanels().at(-1)?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     };
   }, []);
+  useEffect(() => {
+    body.current?.scrollTo(0, 0);
+  }, [at]);
   return (
     <>
       <div className="inspector-scrim" aria-hidden="true" onClick={onClose} />
       <aside
         ref={panel}
-        className={`inspector ${wide ? "is-wide" : ""}`}
+        className={`inspector ${wide ? "is-wide" : ""} ${page ? "is-page" : ""} ${full ? "is-full" : ""} ${roomy ? "is-roomy" : ""} ${className}`}
         role="dialog"
-        aria-modal="false"
+        aria-modal="true"
         aria-labelledby={id}
       >
-      <header className="inspector-head">
-        {lead}
-        {icon && (
-          <span className="inspector-icon" aria-hidden="true">
-            <Icon name={icon} size={16} />
-          </span>
-        )}
-        <div className="inspector-title">
-          <h2 id={id} ref={heading} tabIndex={-1}>
-            {title}
-          </h2>
-          {sub && <p>{sub}</p>}
-        </div>
-        {status}
-        <div className="inspector-tools">
-          {(onPrev || onNext) && (
-            <>
-              <IconButton icon="up" label="Previous (↑)" disabled={!onPrev} onClick={onPrev} />
-              <IconButton icon="down" label="Next (↓)" disabled={!onNext} onClick={onNext} />
-            </>
+        <header className="inspector-head">
+          {onBack && <IconButton icon="left" label="Back" className="inspector-back" onClick={onBack} />}
+          {lead}
+          {icon && (
+            <span className="inspector-icon" aria-hidden="true">
+              <Icon name={icon} size={16} />
+            </span>
           )}
-          {onFull && <IconButton icon="share" label="Open full page (⌘ Enter)" onClick={onFull} />}
-          <IconButton icon="close" label="Close (Esc)" onClick={onClose} />
-        </div>
-      </header>
-      <div className="drawer-body">{children}</div>
-      {footer && <footer className="inspector-foot">{footer}</footer>}
+          <div className="inspector-title">
+            <h2 id={id} ref={heading} tabIndex={-1}>
+              {title}
+            </h2>
+            {sub && <p>{sub}</p>}
+          </div>
+          {status}
+          <div className="inspector-tools">
+            {(onPrev || onNext) && (
+              <>
+                <IconButton icon="up" label="Previous (↑)" disabled={!onPrev} onClick={onPrev} />
+                <IconButton icon="down" label="Next (↓)" disabled={!onNext} onClick={onNext} />
+              </>
+            )}
+            {onFull && <IconButton icon="share" label="Open full page (⌘ Enter)" onClick={onFull} />}
+            {page && (
+              <IconButton
+                icon={full ? "shrink" : "expand"}
+                label={full ? "Make the panel smaller" : "Widen the panel"}
+                className="inspector-expand"
+                aria-pressed={full}
+                onClick={() => setFull(!full)}
+              />
+            )}
+            <IconButton icon="close" label="Close (Esc)" onClick={onClose} />
+          </div>
+        </header>
+        <Roomy value={roomy}>
+          {bar}
+          <div className="drawer-body" ref={body}>
+            {children}
+          </div>
+          {footer && <footer className="inspector-foot">{footer}</footer>}
+        </Roomy>
       </aside>
     </>
   );
+}
+
+/**
+ * The page under an address that opens in the side panel, such as one owner or Settings. It is
+ * the last ordinary page, so closing the panel leaves you where you were. On a direct link it
+ * is the list the item belongs to.
+ */
+export function usePageUnder(path: string, inPanel: boolean, list: string) {
+  const last = useRef<{ path: string; search: string } | null>(null);
+  if (!inPanel) {
+    // Which panel was open isn't part of the page.
+    const search = new URLSearchParams(window.location.search);
+    ["selected", "new", "as", "edit", "task"].forEach((name) => search.delete(name));
+    last.current = { path, search: search.size ? `?${search}` : "" };
+  }
+  const under = last.current ?? { path: list, search: "" };
+  return { path: under.path, close: () => navigate(under.path + under.search) };
 }
 
 /**
@@ -702,6 +821,9 @@ export function FormPanel({
   disabled = false,
   footer,
   wide,
+  danger = false,
+  cancel = "Cancel",
+  extra,
   children,
 }: {
   title: ReactNode;
@@ -713,6 +835,11 @@ export function FormPanel({
   disabled?: boolean;
   footer?: ReactNode;
   wide?: boolean;
+  /** For changes that take something away: the button is red. */
+  danger?: boolean;
+  cancel?: string;
+  /** A third action, at the start of the footer. */
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   const form = useId();
@@ -725,14 +852,17 @@ export function FormPanel({
       wide={wide}
       footer={
         footer ?? (
-          <div className="foot-actions">
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" form={form} disabled={disabled}>
-              {submit}
-            </Button>
-          </div>
+          <>
+            {extra}
+            <div className="foot-actions">
+              <Button variant="secondary" onClick={onClose}>
+                {cancel}
+              </Button>
+              <Button type="submit" variant={danger ? "danger" : undefined} form={form} disabled={disabled}>
+                {submit}
+              </Button>
+            </div>
+          </>
         )
       }
     >
@@ -994,6 +1124,7 @@ export function Confirm({
   onClose,
   children,
   keep = "Go back",
+  panel,
 }: {
   title: string;
   action: string;
@@ -1004,7 +1135,24 @@ export function Confirm({
   onClose: () => void;
   children?: ReactNode;
   keep?: string;
+  /** An icon here puts it in the side panel, for questions that come with fields to fill in. */
+  panel?: IconName;
 }) {
+  if (panel)
+    return (
+      <FormPanel
+        title={title}
+        icon={panel}
+        submit={action}
+        cancel={keep}
+        danger={danger}
+        disabled={disabled}
+        onSubmit={onConfirm}
+        onClose={onClose}
+      >
+        {children}
+      </FormPanel>
+    );
   return (
     <Dialog title={title} onClose={onClose} className={danger ? "is-danger" : ""}>
       {children}
@@ -1040,19 +1188,45 @@ export function Switch({
   );
 }
 
+/** Fields that a role can read but not change, with the reason above them. */
+export function LookOnly({ note, on = true, children }: { note: string; on?: boolean; children: ReactNode }) {
+  if (!on) return children;
+  return (
+    <>
+      <p className="inline-note look-note">
+        <Icon name="lock" size={16} />
+        {note}
+      </p>
+      <fieldset disabled className="look-only">
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
 /* ID documents */
+/** In place of a document, for roles without the permission to open IDs. */
+export function NoDocuments() {
+  return (
+    <p className="inline-note">
+      <Icon name="lock" size={16} />
+      Your role can’t open IDs and passports.
+    </p>
+  );
+}
 /**
  * Blurred until someone gives a reason, and each reveal is written to the audit log. The image
  * is a drawn specimen: no real document is stored in this preview.
  */
 export function SecureViewer({ booking }: { booking: Booking }) {
-  const { record, update } = useHq();
+  const { record, update, may } = useHq();
   const [reason, setReason] = useState("");
   const [shown, setShown] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [turn, setTurn] = useState(0);
   if (booking.id === "missing")
     return <Empty title="No document yet. Send a reminder and it will appear here." />;
+  if (!may("ids")) return <NoDocuments />;
   return (
     <div className="secure-viewer" data-private>
       <div className="secure-image">

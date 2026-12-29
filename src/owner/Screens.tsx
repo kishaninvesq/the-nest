@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "../controls";
-import { ChartCard, Columns } from "../hq/charts";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { MonthColumns } from "../hq/charts";
 import {
   aed,
   channels,
@@ -12,7 +11,6 @@ import {
   monthOf,
   monthStart,
   percent,
-  performance,
   plural,
   shortDay,
   statementFor,
@@ -20,29 +18,29 @@ import {
   unitById,
   weekday,
   type Booking,
-  type Channel,
 } from "../hq/data";
 import {
-  firstName,
   flow,
   listingById,
   maskIban,
   permitDays,
   photoSrc,
-  stepsDone,
   useFlow,
   type Listing,
   type ListingContent,
 } from "../hq/flow";
-import { ListingPill, ListingPreview, privateGuest, Waterfall } from "../hq/flowUi";
+import { ListingPill, ListingPreview, privateGuest } from "../hq/flowUi";
 import { downloadStatement, StatementSheet } from "../hq/Money";
 import { useHq } from "../hq/store";
-import { Kpi } from "../hq/Today";
-import { Card, ChannelBadge, Chip, Choose, DataTable, Drawer, Empty, Facts, FormPanel, Input, Ring, Tabs, type Tone } from "../hq/ui";
-import { Button, Icon, IconButton } from "../nest";
-import { Link, navigate } from "../router";
+import { Avatar, ChannelMark, Chip, Choose, Drawer, Empty, Facts, FormPanel, Input, Tabs, type Tone } from "../hq/ui";
+import { Button, Icon, IconButton, photo } from "../nest";
+import { Link, navigate, useQuery } from "../router";
 import { CodeInput, previewCode } from "../ui";
-import { feeOf, nextPayout, ownerMonth, ownerStays, upcomingSales, useOwner, type OwnerMonth } from "./context";
+import { feeOf, nextPayout, ownerMonth, useOwner, type OwnerMonth } from "./context";
+import { itemsFor, kindOf, monthName, nightsOf, rateOn, type CalItem, type NightKind } from "./nights";
+import { averageOf, Fortnight, homeTitle, Hundred, Light, Payout, Says, Stays, useHomes, useMonths } from "./parts";
+import { ownerTeam, samplePictures, topics } from "./sample";
+import { Dusk, firstMonth, lastMonth, SiteBody, WindowKey } from "./Street";
 import { stepForField } from "./Wizard";
 
 export const Page = ({ title, lead, actions, children }: { title: string; lead?: ReactNode; actions?: ReactNode; children: ReactNode }) => (
@@ -68,204 +66,80 @@ export const permitChip = (content: ListingContent) => {
   return <Chip tone="success" icon="check">Permit valid</Chip>;
 };
 
-/* ───────────── Home ───────────── */
-export function Home() {
-  const { me, listings, unitIds, legacy, state } = useOwner();
-  const { bookings, expenses } = useHq();
-  const [basis, setBasis] = useState<"Net" | "Gross">("Net");
-  if (!listings.length) return <Welcome />;
-  const month = ownerMonth(bookings, legacy, 0, expenses);
-  const now = performance(bookings, monthStart(0), monthStart(-1), (one) => unitIds.includes(one.unit), Math.max(1, unitIds.length));
-  const upcoming = upcomingSales(bookings, unitIds);
-  const soon = upcoming.filter((one) => one.start < 30).reduce((sum, one) => sum + Math.min(endOf(one), 30) - Math.max(one.start, 0), 0);
-  const last = ownerMonth(bookings, legacy, 1, expenses);
-  const months = [5, 4, 3, 2, 1, 0].map((back) => ownerMonth(bookings, legacy, back, expenses));
-  const todo: { tone: Tone; text: ReactNode; to: string; action: string }[] = [];
-  for (const one of listings) {
-    const days = permitDays(one.content);
-    if (one.status === "Live" || one.status === "Blocked" || one.status === "Paused")
-      if (days !== null && days <= 60)
-        todo.push({
-          tone: days < 30 ? "error" : "warning",
-          text: days < 0 ? <>{one.content.title}: the permit has expired. Upload the new one to go back on sale.</> : <>{unitById(one.unitId ?? "204")?.code ?? one.content.title} permit expires in {plural(days, "day")}: upload the new one</>,
-          to: `/owner/properties/${one.id}/documents`,
-          action: "Upload",
-        });
-    if (one.status === "Changes requested" || one.pending?.state === "Changes requested")
-      todo.push({
-        tone: "warning",
-        text: <>Your listing <em>{one.content.title}</em> needs changes</>,
-        to: one.pending ? `/owner/properties/${one.id}/listing` : `/owner/properties/${one.id}/edit/${stepForField(one.comments[0]?.field ?? "")}`,
-        action: "Fix",
-      });
-    if (one.status === "Draft")
-      todo.push({
-        tone: "info",
-        text: <>Finish <em>{one.content.title || "your new listing"}</em>: {stepsDone(one, me.mode)} of 9 steps done</>,
-        to: `/owner/properties/${one.id}/edit/basics`,
-        action: "Continue",
-      });
-  }
-  if (me.app.payout.later || !me.app.payout.iban)
-    todo.push({ tone: "warning", text: "Add payout details so we can pay you", to: "/owner/earnings", action: "Add" });
-  const team = state.messages.filter((one) => one.ownerId === me.id && one.from === "team").slice(-3).reverse();
-  return (
-    <Page title={`Hello, ${firstName(me.name)}`} lead={`${plural(listings.length, "property", "properties")} · ${me.mode}`}>
-      <div className="kpi-row">
-        <Kpi label="Earnings this month" value={aed(month.net)} note="Net, after fees and expenses" />
-        <Kpi label="Occupancy this month" value={percent(now.occupancy)} note={plural(now.nights, "night")} />
-        <Kpi label="Nights booked, next 30 days" value={String(soon)} note={plural(upcoming.filter((one) => one.start < 30).length, "stay")} />
-        <Kpi label="Next payout" value={aed(last.net)} note={`${nextPayout.date} · for ${last.month}`} />
-      </div>
-      <div className="hq-grid bento">
-        <Card className="span-5" title={<>To do <span className="count">{todo.length}</span></>}>
-          {todo.length ? (
-            <ul className="todo-list">
-              {todo.map(({ tone, text, to, action }, index) => (
-                <li key={index} className={`tone-${tone}`}>
-                  <Icon name={tone === "info" ? "edit" : "alert"} size={16} />
-                  <p>{text}</p>
-                  <Button variant="secondary" onClick={() => navigate(to)}>
-                    {action}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hq-empty">Nothing to do. Your homes are all set.</p>
-          )}
-        </Card>
-        <Card className="span-7" title="Upcoming stays" action={<Link className="hq-link" to="/owner/bookings">All bookings</Link>}>
-          {upcoming.length ? (
-            <ul className="stay-list">
-              {upcoming.slice(0, 5).map((one) => {
-                const listing = state.listings.find(({ unitId }) => unitId === one.unit);
-                return (
-                  <li key={one.ref}>
-                    <img src={photoSrc(listing?.content.photos[0]?.src ?? unitById(one.unit).img)} alt="" />
-                    <span className="stay-main">
-                      <strong>{privateGuest(one.guest)}</strong>
-                      <small>{unitLabel(listing, one.unit)}</small>
-                    </span>
-                    <span className="stay-dates">
-                      {shortDay(one.start)} – {shortDay(endOf(one))}
-                      <small>{plural(one.nights, "night")}</small>
-                    </span>
-                    <ChannelBadge channel={one.channel} />
-                    <strong className="end">{aed(feeOf(one).net)}</strong>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="hq-empty">No stays booked yet. Once your listing is live, bookings show here.</p>
-          )}
-        </Card>
-        <div className="span-7">
-          <ChartCard
-            title="Earnings, last 6 months"
-            note={`${basis} · AED${months.some(({ sample }) => sample) ? " · Jul–Sep are sample estimates" : ""}`}
-            table={{ head: ["Month", "Gross", "Net"], rows: months.map((one) => [one.month, aed(one.gross), aed(one.net)]) }}
-          >
-            <Tabs label="Show" tabs={["Net", "Gross"] as const} value={basis} onChange={setBasis} />
-            <Columns rows={months.map((one) => ({ label: one.month.slice(0, 3), value: basis === "Net" ? one.net : one.gross }))} format={(value) => `${Math.round(value / 1000)}k`} />
-          </ChartCard>
-        </div>
-        <Card className="span-5" title="Messages from The Nest" action={<Link className="hq-link" to="/owner/messages">Open</Link>}>
-          {team.length ? (
-            <ul className="note-list">
-              {team.map((one) => (
-                <li key={one.id} className={one.seen ? "" : "is-new"}>
-                  <strong>{one.who}</strong>
-                  <p>{one.text}</p>
-                  <small>{one.when}</small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hq-empty">No messages yet.</p>
-          )}
-        </Card>
-      </div>
-    </Page>
-  );
-}
-
-function Welcome() {
-  const { me, listings } = useOwner();
-  const items: [string, boolean, string][] = [
-    ["Add a property", listings.length > 0, "/owner/properties/new"],
-    ["Add payout details", !me.app.payout.later && !!me.app.payout.iban, "/owner/earnings"],
-    ["Download your agreement", false, "/owner/documents"],
-  ];
-  return (
-    <div className="welcome">
-      <p className="welcome-kicker">Approved</p>
-      <h1>You’re in, {firstName(me.name)}.</h1>
-      <p className="welcome-lead">Let’s add your first property. It takes about 20 minutes, and you can stop at any step.</p>
-      <Button onClick={() => navigate("/owner/properties/new")}>
-        <Icon name="plus" size={16} />
-        Add a property
-      </Button>
-      <ol className="welcome-list">
-        {items.map(([label, done, to]) => (
-          <li key={label} className={done ? "is-done" : ""}>
-            <span aria-hidden="true">{done ? <Icon name="check" size={14} /> : null}</span>
-            <Link to={to}>{label}</Link>
-            <span className="sr-only">{done ? ", done" : ", to do"}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /* ───────────── Properties ───────────── */
 export function Properties() {
-  const { listings, me } = useOwner();
-  const { bookings } = useHq();
+  const { legacy, unitIds } = useOwner();
+  const { bookings, expenses, reviews } = useHq();
+  const homes = useHomes();
+  const said = reviews.filter(({ unit }) => unitIds.includes(unit));
+  const live = homes.filter(({ listing }) => listing.status === "Live").length;
   return (
-    <Page title="Your properties" lead={`${plural(listings.filter(({ status }) => status === "Live").length, "home")} live`}>
-      <ul className="owner-cards">
-        {listings.map((one) => {
-          const next = one.unitId ? upcomingSales(bookings, [one.unitId]).find((stay) => stay.start >= 0) : undefined;
-          const occupancy = one.unitId ? performance(bookings, monthStart(0), monthStart(-1), (stay) => stay.unit === one.unitId, 1).occupancy : 0;
-          const done = stepsDone(one, me.mode);
+    <Page
+      title="Your properties"
+      lead={`${plural(homes.length, "home")}, ${live || "none"} on sale tonight.`}
+      actions={
+        <Button onClick={() => navigate("/owner/properties/new")}>
+          <Icon name="plus" size={16} />
+          Add property
+        </Button>
+      }
+    >
+      <ul className="homes">
+        {homes.map(({ listing: one, items, tonight, done }) => {
+          const { content, unitId } = one;
           const draft = one.status === "Draft" || one.status === "Changes requested";
           const to = draft ? `/owner/properties/${one.id}/edit/${one.status === "Draft" ? "basics" : stepForField(one.comments[0]?.field ?? "")}` : `/owner/properties/${one.id}`;
+          const month = unitId ? statementFor(bookings, { ...legacy, units: [unitId] }, 0, expenses) : undefined;
           return (
             <li key={one.id}>
-              <Link to={to} className="owner-card">
-                <span className="owner-card-photo">
-                  {one.content.photos[0] ? <img src={photoSrc(one.content.photos[0].src)} alt="" /> : <span><Icon name="camera" size={22} /></span>}
-                </span>
-                <span className="owner-card-body">
-                  <strong>{one.content.title || "Untitled listing"}</strong>
-                  <small>{one.content.building || "Building to add"}{one.content.unitNumber && ` · Unit ${one.content.unitNumber}`}</small>
-                  <ListingPill status={one.status} side="owner" pending={one.pending?.state} />
-                  {one.status === "Draft" ? (
-                    <span className="draft-meter">
-                      <Ring value={done / 9} size={40} label={`${done} of 9 steps done`}>{done}</Ring>
-                      <span>{done} of 9 steps done</span>
-                      <span className="btn btn-secondary">Continue</span>
-                    </span>
-                  ) : one.status === "Changes requested" ? (
-                    <span className="draft-meter">
-                      <Icon name="chat" size={16} />
-                      <span>{plural(one.comments.length, "comment")} from our team</span>
-                      <span className="btn btn-secondary">Fix</span>
-                    </span>
+              <Link to={to} className={`home-card is-${tonight.kind}`}>
+                <span className="home-card-front">
+                  {tonight.kind === "building" ? (
+                    <>
+                      <Dusk />
+                      <SiteBody done={done} />
+                    </>
                   ) : (
-                    <dl>
-                      <div>
-                        <dt>Occupancy</dt>
-                        <dd>{one.unitId ? percent(occupancy) : "—"}</dd>
-                      </div>
-                      <div>
-                        <dt>Next booking</dt>
-                        <dd>{next ? shortDay(next.start) : "None"}</dd>
-                      </div>
-                    </dl>
+                    content.photos[0] && <img src={photoSrc(content.photos[0].src)} alt="" />
+                  )}
+                  {content.unitNumber && <b>{content.unitNumber}</b>}
+                </span>
+                <ListingPill status={one.status} side="owner" pending={one.pending?.state} />
+                <span className="home-card-body">
+                  <strong>{homeTitle(one)}</strong>
+                  <span className={`home-card-now ${tonight.alert ? "is-alert" : ""}`}>
+                    <Light kind={tonight.kind} />
+                    {tonight.short}
+                  </span>
+                  {month ? (
+                    <>
+                      <Fortnight items={items} />
+                      <small className="home-card-dates">
+                        <span>Tonight</span>
+                        <span>{shortDay(13)}</span>
+                      </small>
+                      <dl>
+                        <div>
+                          <dt>Booked in {monthName(0)}</dt>
+                          <dd>{percent(month.nights / (monthStart(-1) - monthStart(0)))}</dd>
+                        </div>
+                        <div>
+                          <dt>Your share</dt>
+                          <dd>{aed(month.net)}</dd>
+                        </div>
+                      </dl>
+                    </>
+                  ) : (
+                    <span className="home-card-next">
+                      <span>
+                        {one.status === "Draft"
+                          ? "Pick up where you left off. Everything is saved."
+                          : one.status === "Changes requested"
+                            ? `${plural(one.comments.length, "comment")} from our team to work through.`
+                            : "We’re checking the details and photos. You’ll hear from us within 2 working days."}
+                      </span>
+                      {draft && <span className="btn btn-secondary">{one.status === "Draft" ? "Continue" : "Fix it"}</span>}
+                    </span>
                   )}
                 </span>
               </Link>
@@ -273,75 +147,84 @@ export function Properties() {
           );
         })}
         <li>
-          <Link to="/owner/properties/new" className="owner-card is-add">
-            <Icon name="plus" size={22} />
-            <strong>Add property</strong>
+          <Link to="/owner/properties/new" className="home-card is-plot">
+            <Icon name="plus" size={24} />
+            <strong>Add a home</strong>
             <small>About 20 minutes. Saved as you go.</small>
           </Link>
         </li>
       </ul>
+      {said.length > 0 && (
+        <section className="home-part" aria-labelledby="says-title">
+          <header>
+            <h2 id="says-title">What guests say</h2>
+            <p className="says-score">
+              <strong>{averageOf(said).toFixed(1)}</strong> out of 5, from {plural(said.length, "review")}
+            </p>
+          </header>
+          <Says rows={said.slice(0, 3)} home={(unit) => homeTitle(homes.find(({ listing }) => listing.unitId === unit)?.listing)} />
+        </section>
+      )}
     </Page>
   );
 }
 
-export function Submitted({ id }: { id: string }) {
+/** What the side panel shows once a listing is sent. */
+export function Submitted({ id, onClose }: { id: string; onClose: () => void }) {
   const { state } = useOwner();
   const listing = listingById(state, id);
   if (!listing) return <Empty title="Listing not found." />;
   return (
     <div className="submitted">
-      <main id="main" tabIndex={-1}>
-        <span className="submitted-mark" aria-hidden="true">
-          <Icon name="check" size={28} />
-        </span>
-        <h1>Sent for review.</h1>
-        <p>We’ll check the details and photos and reply within 2 working days. We’ll tell you by email and WhatsApp.</p>
-        <ListingPill status={listing.status} side="owner" />
-        <div className="submitted-card">
-          <ListingPreview content={listing.content} compact />
-        </div>
-        <div className="submitted-actions">
-          <Button onClick={() => navigate("/owner/properties")}>Back to properties</Button>
-          <Button variant="secondary" onClick={() => navigate("/owner")}>Go home</Button>
-        </div>
-      </main>
+      <span className="submitted-mark" aria-hidden="true">
+        <Icon name="check" size={28} />
+      </span>
+      <h3>Sent for review.</h3>
+      <p>We’ll check the details and photos and reply within 2 working days. We’ll tell you by email and WhatsApp.</p>
+      <ListingPill status={listing.status} side="owner" />
+      <div className="submitted-card">
+        <ListingPreview content={listing.content} compact />
+      </div>
+      <Button onClick={onClose}>Done</Button>
     </div>
   );
 }
 
 /* ───────────── Calendar ───────────── */
-type CalItem = { ref: string; start: number; nights: number; label: string; kind: Channel; booking?: Booking };
-export function itemsFor(listing: Listing, bookings: Booking[], blocks: { id: string; listingId: string; start: number; nights: number; kind: string; note: string }[]): CalItem[] {
-  if (listing.unitId)
-    return ownerStays(bookings, [listing.unitId]).map((one) => ({
-      ref: one.ref,
-      start: one.start,
-      nights: one.nights,
-      kind: one.channel,
-      booking: one,
-      label: one.channel === "owner" ? "Owner stay" : one.channel === "blocked" ? (one.guest === "Permit expired" ? "Blocked: permit" : "Blocked") : privateGuest(one.guest),
-    }));
-  return blocks
-    .filter((one) => one.listingId === listing.id)
-    .map((one) => ({ ref: one.id, start: one.start, nights: one.nights, kind: one.kind === "owner" ? "owner" : "blocked", label: one.kind === "owner" ? "Owner stay" : "Blocked" }));
-}
-export function MonthCalendar({ listing, onPick }: { listing: Listing; onPick?: (item: CalItem) => void }) {
+/** The month's name between two arrows. The sample bookings run from October to January. */
+const MonthPager = ({ back, onBack }: { back: number; onBack: (back: number) => void }) => (
+  <div className="month-pager">
+    <IconButton icon="left" label="Previous month" disabled={back >= firstMonth} onClick={() => onBack(back + 1)} />
+    <strong role="status">{monthOf(monthStart(back))}</strong>
+    <IconButton icon="right" label="Next month" disabled={back <= lastMonth} onClick={() => onBack(back - 1)} />
+  </div>
+);
+/** A month of one home. A stay is one lit window with a pane for each night; free nights show their price. */
+export function MonthCalendar({
+  listing,
+  back,
+  onBack,
+  onPick,
+  onFree,
+}: {
+  listing: Listing;
+  back: number;
+  onBack: (back: number) => void;
+  onPick: (item: CalItem) => void;
+  onFree: (on: number) => void;
+}) {
   const { bookings } = useHq();
   const { state } = useOwner();
-  const [back, setBack] = useState(0);
   const first = monthStart(back);
   const last = monthStart(back - 1);
   const lead = (day(first).getDay() + 6) % 7;
+  const items = itemsFor(listing, bookings, state.blocks);
   const weeks: number[] = [];
   for (let start = first - lead; start < last; start += 7) weeks.push(start);
-  const items = itemsFor(listing, bookings, state.blocks);
+  const open = listing.status !== "Blocked";
   return (
     <div className="month-cal">
-      <div className="month-cal-head">
-        <IconButton icon="left" label="Previous month" disabled={back >= 2} onClick={() => setBack(back + 1)} />
-        <strong role="status">{monthOf(first)}</strong>
-        <IconButton icon="right" label="Next month" disabled={back <= -3} onClick={() => setBack(back - 1)} />
-      </div>
+      <MonthPager back={back} onBack={onBack} />
       <div className="month-cal-days" aria-hidden="true">
         {[0, 1, 2, 3, 4, 5, 6].map((index) => (
           <span key={index}>{weekday(first - lead + index)}</span>
@@ -349,60 +232,67 @@ export function MonthCalendar({ listing, onPick }: { listing: Listing; onPick?: 
       </div>
       <ol className="month-cal-weeks">
         {weeks.map((start) => {
-          const inWeek = items.filter((one) => one.start < start + 7 && endOf(one) > start);
+          const from = Math.max(start, first);
+          const to = Math.min(start + 7, last);
           return (
             <li key={start} className="month-week">
-              <div className="month-week-dates">
-                {[0, 1, 2, 3, 4, 5, 6].map((index) => {
-                  const date = start + index;
-                  const out = date < first || date >= last;
-                  return (
-                    <span key={index} className={`${out ? "is-out" : ""} ${date === 0 ? "is-today" : ""}`}>
-                      {day(date).getDate()}
-                    </span>
-                  );
-                })}
-              </div>
-              <div className="month-week-bars">
-                {inWeek.map((one) => {
-                  const from = Math.max(one.start, start) - start;
-                  const to = Math.min(endOf(one), start + 7) - start;
+              {nightsOf(items, start, start + 7).map(({ on, item }, column) => {
+                const out = on < first || on >= last;
+                const price = !out && !item && on >= 0 && open ? aed(rateOn(listing, on).rate) : "";
+                const inside = (
+                  <>
+                    <b>{day(on).getDate()}</b>
+                    {on === 0 && <span>Tonight</span>}
+                    {price && <small>{price}</small>}
+                  </>
+                );
+                const look = `month-day ${out ? "is-out" : ""} ${on < 0 ? "is-past" : ""} ${on === 0 ? "is-tonight" : ""}`;
+                return price ? (
+                  <button key={on} type="button" className={`${look} is-free`} style={{ gridColumn: column + 1 }} onClick={() => onFree(on)} aria-label={`${fullDay(on)}, free, ${price} a night. Book it for yourself or block it.`}>
+                    {inside}
+                  </button>
+                ) : (
+                  <span key={on} className={look} style={{ gridColumn: column + 1 }}>
+                    {inside}
+                  </span>
+                );
+              })}
+              {items
+                .filter((one) => one.start < to && endOf(one) > from)
+                .map((one) => {
+                  const left = Math.max(one.start, from);
+                  const right = Math.min(endOf(one), to);
                   return (
                     <button
                       key={one.ref}
                       type="button"
-                      className={`month-bar is-${one.kind} ${one.start < start ? "is-cont" : ""}`}
-                      style={{ gridColumn: `${from + 1} / ${to + 1}` }}
-                      onClick={() => onPick?.(one)}
+                      className={`stay-bar is-${kindOf(one)} ${one.start < left ? "is-cont" : ""} ${endOf(one) > right ? "goes-on" : ""} ${endOf(one) <= 0 ? "is-past" : ""}`}
+                      style={{ gridColumn: `${left - start + 1} / ${right - start + 1}`, "--panes": right - left } as CSSProperties}
+                      onClick={() => onPick(one)}
                       aria-label={`${one.label}, ${fullDay(one.start)} to ${fullDay(endOf(one))}, ${channels[one.kind].label}`}
                     >
-                      {one.label}
+                      {kindOf(one) === "guest" && <ChannelMark channel={one.kind} />}
+                      <span>{one.label}</span>
                     </button>
                   );
                 })}
-              </div>
             </li>
           );
         })}
       </ol>
-      <ul className="month-legend">
-        {(["airbnb", "booking", "direct", "owner", "blocked"] as const).map((kind) => (
-          <li key={kind}>
-            <i className={`is-${kind}`} aria-hidden="true" />
-            {channels[kind].label}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
 
-export function StayDialogs({ listing, open, onClose }: { listing: Listing; open: "" | "block" | "owner"; onClose: () => void }) {
+export function StayDialogs({ listing, open: asked, start = 14, onClose }: { listing: Listing; open: "" | "block" | "owner"; start?: number; onClose: () => void }) {
   const { act, who } = useOwner();
   const { clash, showToast } = useHq();
-  const [from, setFrom] = useState(14);
-  const [nights, setNights] = useState(3);
+  const [from, setFrom] = useState(start);
+  const [nights, setNights] = useState(start === 14 ? 3 : 1);
   const [note, setNote] = useState("");
+  // A free night opens this without saying which of the two it's for, so either can be picked here.
+  const [kind, setKind] = useState<"" | "block" | "owner">("");
+  const open = asked && (kind || asked);
   if (!open) return null;
   const taken = listing.unitId ? clash(listing.unitId, from, nights) : undefined;
   const save = () =>
@@ -421,6 +311,12 @@ export function StayDialogs({ listing, open, onClose }: { listing: Listing; open
       onSubmit={save}
       onClose={onClose}
     >
+      <Tabs
+        label="What the dates are for"
+        tabs={["Owner stay", "Block dates"] as const}
+        value={open === "owner" ? "Owner stay" : "Block dates"}
+        onChange={(next) => setKind(next === "Owner stay" ? "owner" : "block")}
+      />
       <div className="form-grid">
         <Input label="From">
           {(id) => (
@@ -455,49 +351,129 @@ export function StayDialogs({ listing, open, onClose }: { listing: Listing; open
   );
 }
 
+/** Pick a home by its door number. */
+function Doors({ homes, current, onPick }: { homes: ReturnType<typeof useHomes>; current: string; onPick: (id: string) => void }) {
+  return (
+    <div className="doors" role="group" aria-label="Choose a home">
+      {homes.map(({ listing, tonight }) => (
+        <button key={listing.id} type="button" aria-pressed={listing.id === current} onClick={() => onPick(listing.id)}>
+          <b>{listing.content.unitNumber}</b>
+          <span>
+            <strong>{homeTitle(listing)}</strong>
+            <small>
+              <Light kind={tonight.kind} />
+              {tonight.short}
+            </small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
 export function OwnerCalendar() {
-  const { listings } = useOwner();
-  const usable = listings.filter((one) => one.status !== "Draft");
-  const [id, setId] = useState(usable[0]?.id ?? "");
+  const { legacy, act } = useOwner();
+  const { bookings, expenses } = useHq();
+  const homes = useHomes().filter(({ listing }) => listing.status !== "Draft");
+  const [id, setId] = useState(homes[0]?.listing.id ?? "");
+  const [back, setBack] = useState(0);
   // The create menu in the top bar opens a panel here: ?new=block or ?new=owner.
-  const [dialog, setDialog] = useState<"" | "block" | "owner">(() => {
-    const asked = new URLSearchParams(window.location.search).get("new");
-    return asked === "block" || asked === "owner" ? asked : "";
-  });
+  const [asked, setDialog] = useQuery("new");
+  const [start, setStart] = useState<number>();
   const [picked, setPicked] = useState<CalItem | null>(null);
-  const listing = usable.find((one) => one.id === id) ?? usable[0];
-  if (!listing) return <Page title="Calendar"><Empty title="Your calendar appears once a listing is sent for review." /></Page>;
+  const home = homes.find(({ listing }) => listing.id === id) ?? homes[0];
+  if (!home) return <Page title="Calendar"><Empty title="Your calendar appears once a listing is sent for review." /></Page>;
+  const { listing, items } = home;
+  const from = monthStart(back);
+  const nights = nightsOf(items, from, monthStart(back - 1));
+  const guests = nights.filter(({ kind }) => kind === "guest").length;
+  const free = listing.status === "Blocked" ? [] : nights.filter(({ kind, on }) => kind === "open" && on >= 0);
+  const month = listing.unitId ? statementFor(bookings, { ...legacy, units: [listing.unitId] }, back, expenses) : undefined;
+  const plan = (kind: "owner" | "block", on?: number) =>
+    act(() => {
+      setStart(on);
+      setDialog(kind);
+    });
   return (
     <Page
       title="Calendar"
+      lead="A lit window is a booked night. Choose a free one to keep it for yourself or block it."
       actions={
         <>
-          <Button variant="secondary" onClick={() => setDialog("block")}>Block dates</Button>
-          <Button onClick={() => setDialog("owner")}>Book an owner stay</Button>
+          <Button variant="secondary" onClick={() => plan("block")}>Block dates</Button>
+          <Button onClick={() => plan("owner")}>Book an owner stay</Button>
         </>
       }
     >
-      <Choose label="Property" value={listing.id} options={usable.map((one) => ({ value: one.id, label: one.content.title }))} onChange={setId} />
-      <Card>
-        <MonthCalendar key={listing.id} listing={listing} onPick={setPicked} />
-      </Card>
-      <p className="card-note">Guests show by first name and initial. Guest details are kept private.</p>
-      <StayDialogs listing={listing} open={dialog} onClose={() => setDialog("")} />
-      {picked?.booking && isSale(picked.booking) && <BookingPanel booking={picked.booking} onClose={() => setPicked(null)} />}
-      {picked && !picked.booking?.ref.startsWith("TN") && (
-        <PickedBlock item={picked} onClose={() => setPicked(null)} />
-      )}
+      <Doors homes={homes} current={listing.id} onPick={setId} />
+      <div className="calendar-pair">
+        <MonthCalendar listing={listing} back={back} onBack={setBack} onPick={setPicked} onFree={(on) => plan("owner", on)} />
+        <aside className="calendar-side" aria-label={`${homeTitle(listing)} in ${monthOf(from)}`}>
+          <p className="big-figure">
+            {guests}
+            <small>of {plural(nights.length, "night")} booked by guests</small>
+          </p>
+          {month && (
+            <p className="big-figure">
+              {aed(month.net)}
+              <small>your share of {monthName(from)}, after fees</small>
+            </p>
+          )}
+          {free.length > 0 && (
+            <p className="big-figure">
+              {free.length}
+              <small>
+                {free.length === 1 ? "night is" : "nights are"} still free, worth {aed(free.reduce((sum, { on }) => sum + rateOn(listing, on).rate, 0))} at your rates
+              </small>
+            </p>
+          )}
+          <WindowKey />
+          <p className="privacy-note">
+            <Icon name="lock" size={16} />
+            You see a guest’s first name and initial. The rest stays private.
+          </p>
+        </aside>
+      </div>
+      {(asked === "block" || asked === "owner") && <StayDialogs key={listing.id} listing={listing} open={asked} start={start} onClose={() => setDialog("")} />}
+      {picked && <Picked item={picked} onClose={() => setPicked(null)} />}
     </Page>
   );
 }
+/** Whatever was picked on a calendar: a guest's stay, an owner stay or blocked dates. */
+export function Picked({ item, onClose }: { item: CalItem; onClose: () => void }) {
+  return item.booking && kindOf(item) === "guest" ? <BookingPanel booking={item.booking} onClose={onClose} /> : <PickedBlock item={item} onClose={onClose} />;
+}
+/** The stay as one window: a pane for each night, the first and last day under its corners. */
+function StayWindow({ start, nights, kind, from, to }: { start: number; nights: number; kind: NightKind; from: string; to: string }) {
+  return (
+    <div className="stay-window">
+      <span aria-hidden="true">
+        {Array.from({ length: nights }, (_, index) => (
+          <i key={index} className={`is-${kind} ${start + index < 0 ? "is-past" : ""} ${start + index === 0 ? "is-tonight" : ""}`}>
+            {nights <= 14 && day(start + index).getDate()}
+          </i>
+        ))}
+      </span>
+      <p>
+        <strong>{fullDay(start)}</strong>
+        <small>{from}</small>
+      </p>
+      <p>
+        <strong>{fullDay(start + nights)}</strong>
+        <small>{to}</small>
+      </p>
+    </div>
+  );
+}
 function PickedBlock({ item, onClose }: { item: CalItem; onClose: () => void }) {
-  const { act } = useOwner();
+  const { act, state } = useOwner();
   const fromOwner = item.ref.startsWith("BL-b") || item.ref.startsWith("b");
+  const permit = item.label === "Blocked: permit";
+  const home = state.listings.find(({ unitId }) => unitId && unitId === item.booking?.unit);
   return (
     <Drawer
       title={item.label}
       icon="calendar"
-      sub={plural(item.nights, "night")}
+      sub={[home && homeTitle(home), plural(item.nights, "night")].filter(Boolean).join(" · ")}
       onClose={onClose}
       footer={
         fromOwner ? (
@@ -505,17 +481,29 @@ function PickedBlock({ item, onClose }: { item: CalItem; onClose: () => void }) 
             <Button variant="secondary" onClick={onClose}>Keep</Button>
             <Button onClick={() => act(() => (flow.removeBlock(item.ref.replace(/^BL-/, "")), onClose()))}>Open these dates</Button>
           </div>
-        ) : undefined
+        ) : permit && home ? (
+          <Button onClick={() => navigate(`/owner/properties/${home.id}/documents`)}>
+            <Icon name="upload" size={16} />
+            Upload permit
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={() => navigate("/owner/messages")}>
+            <Icon name="chat" size={16} />
+            Message the team
+          </Button>
+        )
       }
     >
-      <Facts
-        rows={[
-          ["From", fullDay(item.start)],
-          ["To", fullDay(item.start + item.nights)],
-          ["Set by", fromOwner ? "You" : "The Nest"],
-        ]}
-      />
-      {!fromOwner && <p className="card-note">Set by The Nest. Message the team to change it.</p>}
+      <StayWindow start={item.start} nights={item.nights} kind={kindOf(item)} from="First night" to="Free again" />
+      <p className="home-quiet">
+        {fromOwner
+          ? "You set these dates. Open them again and guests can book."
+          : item.kind === "owner"
+            ? "Your own stay. We clean before you come and after you leave. Message us to change the dates."
+            : permit
+              ? "Guests can’t book until we have the renewed permit. Dates open again the day it arrives."
+              : "We’ve blocked these dates for work in your home. Message us if they don’t suit you."}
+      </p>
     </Drawer>
   );
 }
@@ -548,9 +536,9 @@ export function BookingPanel({ booking, onClose }: { booking: Booking; onClose: 
         </Button>
       }
     >
+      <StayWindow start={booking.start} nights={booking.nights} kind="guest" from={`From ${listing?.content.checkIn ?? "15:00"}`} to={`By ${listing?.content.checkOut ?? "11:00"}`} />
       <Facts
         rows={[
-          ["Dates", `${fullDay(booking.start)} → ${fullDay(endOf(booking))}`],
           ["Nights", booking.nights],
           ["Guests", booking.guests],
           ["Reference", booking.ref],
@@ -582,47 +570,72 @@ export function BookingPanel({ booking, onClose }: { booking: Booking; onClose: 
     </Drawer>
   );
 }
+const bookingTabs = ["Coming up", "Past", "Cancelled"] as const;
 export function OwnerBookings() {
   const { unitIds, state } = useOwner();
   const { bookings } = useHq();
+  const [tab, setTab] = useState<(typeof bookingTabs)[number]>("Coming up");
   const [unit, setUnit] = useState("");
-  const [month, setMonth] = useState("");
   // Search opens a stay here with ?selected=<ref>.
   const [open, setOpen] = useState<Booking | null>(() => {
     const ref = new URLSearchParams(window.location.search).get("selected");
     return bookings.find((one) => one.ref === ref && unitIds.includes(one.unit)) ?? null;
   });
-  const months = [1, 0, -1].map((back) => ({ value: String(back), label: monthOf(monthStart(back)) }));
-  const rows = bookings
-    .filter((one) => unitIds.includes(one.unit) && isSale(one))
-    .filter((one) => !unit || one.unit === unit)
-    .filter((one) => !month || (one.start < monthStart(Number(month) - 1) && endOf(one) > monthStart(Number(month))))
-    .sort((a, b) => (a.start >= 0) !== (b.start >= 0) ? (a.start >= 0 ? -1 : 1) : a.start >= 0 ? a.start - b.start : b.start - a.start);
-  const title = (id: string) => state.listings.find(({ unitId }) => unitId === id)?.content.title ?? unitById(id).name;
+  const title = (id: string) => homeTitle(state.listings.find(({ unitId }) => unitId === id));
+  const mine = bookings.filter((one) => unitIds.includes(one.unit) && isSale(one) && !one.conflict && (!unit || one.unit === unit));
+  const inTab = {
+    "Coming up": mine.filter((one) => one.state === "active" && endOf(one) > 0).sort((a, b) => a.start - b.start),
+    Past: mine.filter((one) => one.state === "active" && endOf(one) <= 0).sort((a, b) => b.start - a.start),
+    Cancelled: mine.filter((one) => one.state !== "active").sort((a, b) => b.start - a.start),
+  };
+  const rows = inTab[tab];
+  const months = [...new Set(rows.map((one) => monthOf(one.start)))];
+  const nights = rows.reduce((sum, one) => sum + one.nights, 0);
+  const total = (list: Booking[]) => list.reduce((sum, one) => sum + feeOf(one).net, 0);
   return (
     <Page title="Bookings" lead="Every stay in your homes. Amounts are what you earn after fees.">
       <div className="toolbar">
-        <Choose label="Property" hidden value={unit} options={[{ value: "", label: "All properties" }, ...unitIds.map((id) => ({ value: id, label: title(id) }))]} onChange={setUnit} />
-        <Choose label="Month" hidden value={month} options={[{ value: "", label: "Any month" }, ...months]} onChange={setMonth} />
+        <Tabs label="Which bookings" tabs={bookingTabs} value={tab} onChange={setTab} counts={{ "Coming up": inTab["Coming up"].length }} />
+        {unitIds.length > 1 && (
+          <Choose label="Property" hidden value={unit} options={[{ value: "", label: "All properties" }, ...unitIds.map((id) => ({ value: id, label: title(id) }))]} onChange={setUnit} />
+        )}
       </div>
-      <DataTable<Booking>
-        caption="Your bookings"
-        rows={rows}
-        id={(one) => one.ref}
-        selected={open?.ref}
-        onOpen={setOpen}
-        openLabel={(one) => `booking ${one.ref}`}
-        empty="No bookings yet."
-        columns={[
-          { key: "property", label: "Property", cell: (one) => <span className="cell-two"><span>{title(one.unit)}</span><span>{unitById(one.unit).code}</span></span>, sort: (one) => one.unit },
-          { key: "guest", label: "Guest", cell: (one) => privateGuest(one.guest) },
-          { key: "dates", label: "Dates", cell: (one) => `${shortDay(one.start)} → ${shortDay(endOf(one))}`, sort: (one) => one.start },
-          { key: "nights", label: "Nights", end: true, cell: (one) => one.nights },
-          { key: "channel", label: "Channel", cell: (one) => <ChannelBadge channel={one.channel} /> },
-          { key: "net", label: "Net to you", end: true, cell: (one) => <strong>{aed(one.state === "active" ? feeOf(one).net : 0)}</strong>, sort: (one) => feeOf(one).net },
-          { key: "status", label: "Status", cell: (one) => <Chip tone={stageTone(ownerStage(one))} icon={ownerStage(one) === "Cancelled" ? "close" : "check"}>{ownerStage(one)}</Chip> },
-        ]}
-      />
+      {tab !== "Cancelled" && rows.length > 0 && (
+        <dl className="figures">
+          <div>
+            <dt>{tab === "Coming up" ? "Your share, still to come" : "Your share so far"}</dt>
+            <dd>{aed(total(rows))}</dd>
+          </div>
+          <div>
+            <dt>Nights</dt>
+            <dd>{nights}</dd>
+          </div>
+          <div>
+            <dt>Average stay</dt>
+            <dd>{(nights / rows.length).toFixed(1)} nights</dd>
+          </div>
+          <div>
+            <dt>Your share a night</dt>
+            <dd>{aed(Math.round(total(rows) / nights))}</dd>
+          </div>
+        </dl>
+      )}
+      {months.map((month) => {
+        const list = rows.filter((one) => monthOf(one.start) === month);
+        return (
+          <section key={month} className="stay-month" aria-label={month}>
+            <h2>
+              {month}
+              <span>
+                {plural(list.length, "stay")}
+                {tab !== "Cancelled" && `, ${aed(total(list))}`}
+              </span>
+            </h2>
+            <Stays full rows={list} selected={open?.ref} onOpen={setOpen} stage={(one) => (["Staying now", "Cancelled", "No-show"].includes(ownerStage(one)) ? ownerStage(one) : "")} />
+          </section>
+        );
+      })}
+      {!rows.length && <Empty title={tab === "Coming up" ? "No stays booked yet." : tab === "Past" ? "No stays yet." : "Nothing cancelled."} />}
       <p className="privacy-note">
         <Icon name="lock" size={16} />
         Guest details are kept private. Message our team about any booking.
@@ -644,62 +657,106 @@ const asStatement = (one: OwnerMonth) => ({
   net: one.net,
   nights: one.nights,
 });
+const statusOf = (one: OwnerMonth) =>
+  one.status === "Paid" ? `Paid on ${one.paidOn}` : one.status === "Approved" ? `Approved, paid by ${nextPayout.date}` : "Month in progress";
 export function Earnings() {
   const { legacy, me, act } = useOwner();
   const { bookings, expenses } = useHq();
-  const months = [0, 1, 2, 3, 4, 5].map((back) => ownerMonth(bookings, legacy, back, expenses));
-  const [openBack, setOpenBack] = useState(1);
+  const { names, rows } = useMonths();
+  const [back, setBack] = useState(1);
   const [changing, setChanging] = useState(false);
-  const picked = months.find(({ back }) => back === openBack)!;
-  // Real statements for the months the sample bookings cover, estimates before that.
-  const sheet = picked.back <= 2 ? statementFor(bookings, legacy, picked.back, expenses) : asStatement(picked);
   const payout = me.app.payout;
+  const picked = rows.find((one) => one.back === back)!;
+  // Real statements for the months the sample bookings cover, estimates before that.
+  const sheet = back <= 2 ? statementFor(bookings, legacy, back, expenses) : asStatement(picked);
+  const bank = (
+    <div className="bank">
+      <span>
+        {payout.later || !payout.iban ? (
+          "We need your bank details before we can pay you."
+        ) : (
+          <>
+            <strong>{payout.bank}</strong>
+            <span className="mono">{maskIban(payout.iban)}</span>
+          </>
+        )}
+      </span>
+      <Button variant="secondary" onClick={() => act(() => setChanging(true))}>
+        {payout.iban ? "Change bank details" : "Add bank details"}
+      </Button>
+    </div>
+  );
   return (
-    <Page title="Earnings & payouts" lead={`Payouts go out by the 10th of each month. Next: ${nextPayout.date}.`}>
-      {!legacy.units.length && <p className="inline-note tone-info"><Icon name="info" size={16} />Earnings show here once your first listing is live and booked.</p>}
-      <ul className="month-cards">
-        {months.map((one) => (
-          <li key={one.back}>
-            <button type="button" className={`month-card ${openBack === one.back ? "is-open" : ""}`} aria-pressed={openBack === one.back} onClick={() => setOpenBack(one.back)}>
-              <span className="month-card-head">
-                <strong>{one.month}</strong>
-                <Chip tone={one.status === "Paid" ? "success" : one.status === "Approved" ? "info" : "neutral"} icon={one.status === "Draft" ? "edit" : "check"}>
-                  {one.status === "Paid" ? `Paid on ${one.paidOn}` : one.status === "Approved" ? `Approved · pays ${nextPayout.date.replace(" 2027", "")}` : "Draft · month in progress"}
+    <Page title="Earnings & payouts" lead={`We pay by the 10th of each month. The next one is due by ${nextPayout.date}.`}>
+      {!legacy.units.length ? (
+        <>
+          <p className="home-quiet">Your earnings show here once your first home is live and booked.</p>
+          {bank}
+        </>
+      ) : (
+        <>
+          <div className="home-pair is-first">
+            <section className="home-part" aria-labelledby="month-title">
+              <header>
+                <h2 id="month-title">{picked.month}</h2>
+                <Chip tone={picked.status === "Paid" ? "success" : picked.status === "Approved" ? "info" : "neutral"} icon={picked.status === "Draft" ? "edit" : "check"}>
+                  {statusOf(picked)}
                 </Chip>
-              </span>
-              <Waterfall gross={one.gross} fees={one.fees} expenses={one.expenses} net={one.net} />
-              {one.sample && <small className="card-note">Sample estimate</small>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="hq-grid">
-        <Card
-          className="span-8"
-          title={`Statement: ${picked.month}`}
-          action={
-            <Button variant="secondary" onClick={() => downloadStatement(legacy, sheet)}>
-              <Icon name="download" size={16} />
-              PDF
-            </Button>
-          }
-        >
-          <StatementSheet owner={legacy} statement={sheet} />
-        </Card>
-        <Card className="span-4" title="Payout details">
-          {payout.later || !payout.iban ? (
-            <p className="inline-note tone-warning"><Icon name="alert" size={16} />No bank details yet. We need them before your first payout.</p>
-          ) : (
-            <Facts rows={[["Bank", payout.bank], ["Account holder", payout.holder], ["IBAN", <span className="mono">{maskIban(payout.iban)}</span>], ["Currency", payout.currency]]} />
-          )}
-          <Button variant="secondary" onClick={() => act(() => setChanging(true))}>
-            {payout.iban ? "Change bank details" : "Add bank details"}
-          </Button>
-          <p className="card-note">Changes are checked with a code and verified before the next payout.</p>
-        </Card>
-      </div>
+              </header>
+              <p className="huge-figure">{aed(picked.net)}</p>
+              <p className="home-note">
+                Your share of {plural(picked.nights, "booked night")}, after fees{picked.expenses > 0 && ` and ${aed(picked.expenses)} of repairs and cleaning`}.
+                {picked.sample && " This month is a sample estimate."}
+              </p>
+              <MonthColumns names={names} rows={rows} format={aed} picked={rows.indexOf(picked)} onPick={(index) => setBack(rows[index].back)} action="Show this month" />
+            </section>
+            <div className="home-part">
+              <Payout />
+              {bank}
+            </div>
+          </div>
+          <div className="home-pair">
+            <section className="home-part" aria-labelledby="sheet-title">
+              <header>
+                <h2 id="sheet-title">Statement</h2>
+                <Button variant="secondary" onClick={() => downloadStatement(legacy, sheet)}>
+                  <Icon name="download" size={16} />
+                  Download PDF
+                </Button>
+              </header>
+              <StatementSheet owner={legacy} statement={sheet} />
+            </section>
+            <Hundred statement={sheet} name={picked.month} />
+          </div>
+        </>
+      )}
       {changing && <BankPanel onClose={() => setChanging(false)} />}
     </Page>
+  );
+}
+
+/** One month's statement in the side panel. */
+export function StatementPanel({ back, onClose }: { back: number; onClose: () => void }) {
+  const { legacy } = useOwner();
+  const { bookings, expenses } = useHq();
+  const month = ownerMonth(bookings, legacy, back, expenses);
+  const sheet = back <= 2 ? statementFor(bookings, legacy, back, expenses) : asStatement(month);
+  return (
+    <Drawer
+      title={month.month}
+      icon="document"
+      sub={statusOf(month)}
+      onClose={onClose}
+      footer={
+        <Button onClick={() => downloadStatement(legacy, sheet)}>
+          <Icon name="download" size={16} />
+          Download PDF
+        </Button>
+      }
+    >
+      <StatementSheet owner={legacy} statement={sheet} />
+      {month.sample && <p className="card-note">Sample estimate. The sample bookings start in October.</p>}
+    </Drawer>
   );
 }
 
@@ -712,7 +769,7 @@ export function BankPanel({ onClose }: { onClose: () => void }) {
   const valid = !!bank.bank && !!bank.holder && /^AE\d{21}$/.test(bank.iban.replace(/\s/g, ""));
   if (step === "code")
     return (
-      <Dialog title="Confirm it’s you" onClose={onClose}>
+      <Drawer title="Confirm it’s you" icon="lock" sub="Before we change where your money goes." onClose={onClose}>
         <CodeInput
           sentTo={me.phone || me.email}
           onDone={() => {
@@ -723,7 +780,7 @@ export function BankPanel({ onClose }: { onClose: () => void }) {
           }}
         />
         <p className="field-hint">Preview: the code is {previewCode}.</p>
-      </Dialog>
+      </Drawer>
     );
   return (
     <FormPanel
@@ -754,12 +811,15 @@ export function Thread({
   author,
   readOnly = false,
   act = (run) => run(),
+  starter,
 }: {
   ownerId: string;
   side: "owner" | "team";
   author: string;
   readOnly?: boolean;
   act?: (run: () => void) => void;
+  /** Words to start the message with, from a list of topics beside the thread. */
+  starter?: { text: string };
 }) {
   const state = useFlow();
   const about = side === "owner" ? new URLSearchParams(window.location.search).get("about") ?? "" : "";
@@ -767,19 +827,30 @@ export function Thread({
   const [file, setFile] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  const words = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!starter) return;
+    setText(starter.text);
+    words.current?.focus();
+  }, [starter]);
   const thread = state.messages.filter((one) => one.ownerId === ownerId);
   useEffect(() => {
     if (!readOnly) flow.seeMessages(ownerId, side);
-    list.current?.scrollTo({ top: list.current.scrollHeight });
+    const toEnd = () => list.current?.scrollTo({ top: list.current.scrollHeight });
+    toEnd();
+    // Text can still reflow while the fonts load.
+    void document.fonts.ready.then(toEnd);
   }, [thread.length]);
   return (
     <div className="thread">
       <ol className="thread-list" aria-label="Messages" ref={list} tabIndex={0}>
         {thread.map((one) => (
           <li key={one.id} className={one.from === side ? "is-mine" : ""}>
+            {one.from !== side && <Avatar name={one.who} size={32} />}
             <p className="thread-who">{one.who}</p>
             <div className="thread-bubble">
               <p>{one.text}</p>
+              {one.file && samplePictures[one.file] && <img src={photo(samplePictures[one.file])} alt="" loading="lazy" />}
               {one.file && (
                 <span className="thread-file">
                   <Icon name="document" size={14} />
@@ -795,113 +866,178 @@ export function Thread({
         ))}
         {!thread.length && <li className="hq-empty">No messages yet.</li>}
       </ol>
-      <form
-        className="thread-compose"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!text.trim()) return;
-          act(() => {
-            flow.send(ownerId, side, author, text.trim(), { file: file || undefined, about: about || undefined });
-            setText("");
-            setFile("");
-          });
-        }}
-      >
-        <label className="sr-only" htmlFor={`compose-${side}`}>
-          Message
-        </label>
-        <textarea
-          id={`compose-${side}`}
-          rows={2}
-          value={text}
-          placeholder={side === "owner" ? "Write to The Nest team" : "Write to the owner"}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <input ref={picker} type="file" hidden onChange={(event) => setFile(event.target.files?.[0]?.name ?? "")} />
-        <div className="thread-tools">
-          {file ? (
-            <span className="thread-file">
-              <Icon name="document" size={14} />
-              {file}
-              <IconButton icon="close" label="Remove attachment" onClick={() => setFile("")} />
-            </span>
-          ) : (
-            <Button variant="ghost" onClick={() => picker.current?.click()}>
-              <Icon name="upload" size={16} />
-              Attach
+      {/* “View as owner” keeps the box, as the owner sees it, and says why nothing is sent. */}
+      {(!readOnly || side === "owner") && (
+        <form
+          className="thread-compose"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!text.trim()) return;
+            act(() => {
+              flow.send(ownerId, side, author, text.trim(), { file: file || undefined, about: about || undefined });
+              setText("");
+              setFile("");
+            });
+          }}
+        >
+          <label className="sr-only" htmlFor={`compose-${side}`}>
+            Message
+          </label>
+          <textarea
+            ref={words}
+            id={`compose-${side}`}
+            rows={2}
+            value={text}
+            placeholder={side === "owner" ? "Write to The Nest team" : "Write to the owner"}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <input ref={picker} type="file" hidden onChange={(event) => setFile(event.target.files?.[0]?.name ?? "")} />
+          <div className="thread-tools">
+            {file ? (
+              <span className="thread-file">
+                <Icon name="document" size={14} />
+                {file}
+                <IconButton icon="close" label="Remove attachment" onClick={() => setFile("")} />
+              </span>
+            ) : (
+              <Button variant="ghost" onClick={() => picker.current?.click()}>
+                <Icon name="upload" size={16} />
+                Attach
+              </Button>
+            )}
+            <Button type="submit" disabled={!text.trim()}>
+              Send
             </Button>
-          )}
-          <Button type="submit" disabled={!text.trim()}>
-            Send
-          </Button>
-        </div>
-      </form>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
 export function Messages() {
   const { me, act, who, readOnly } = useOwner();
+  const [starter, setStarter] = useState<{ text: string }>();
   return (
-    <Page title="Messages" lead="Your line to The Nest team. We reply within a few hours, 9:00–21:00 Dubai time.">
-      <Card>
-        <Thread ownerId={me.id} side="owner" author={who} readOnly={readOnly} act={act} />
-      </Card>
+    <Page title="Messages" lead="Your line to The Nest team. We reply within a few hours, 9:00 to 21:00 Dubai time.">
+      <div className="talk">
+        <Thread ownerId={me.id} side="owner" author={who} readOnly={readOnly} act={act} starter={starter} />
+        <aside aria-label="Your team">
+          <h2>Your team</h2>
+          <ul className="team">
+            {ownerTeam.map(({ name, role, helps }) => (
+              <li key={name}>
+                <Avatar name={name} size={40} />
+                <span>
+                  <strong>{name}</strong>
+                  <small>
+                    {role}. {helps}.
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h2>Write about</h2>
+          <ul className="topics">
+            {topics.map(([label, icon, text]) => (
+              <li key={label}>
+                <button type="button" onClick={() => setStarter({ text })}>
+                  <Icon name={icon} size={16} />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </Page>
   );
 }
 
 /* ───────────── Documents ───────────── */
+type Paper = { name: string; file: string; ok: string; to?: string; onOpen?: () => void };
 export function Documents() {
-  const { me, listings } = useOwner();
+  const { me } = useOwner();
   const { showToast } = useHq();
-  const app = me.app;
-  const row = (name: string, file: string, chip: ReactNode, action?: ReactNode) => (
-    <li key={name + file}>
-      <Icon name="document" size={18} />
-      <span className="doc-main">
-        <strong>{name}</strong>
-        <small>{file || "Not uploaded"}</small>
-      </span>
-      {chip}
-      {action}
-    </li>
-  );
+  const { agreement, identity, about } = me.app;
+  const homes = useHomes().filter(({ listing }) => listing.status !== "Draft");
+  const papers: Paper[] = [
+    {
+      name: "Management agreement",
+      file: agreement.signedOn !== undefined ? `Signed by ${agreement.name}, ${fullDay(agreement.signedOn)}` : "",
+      ok: "Signed",
+      onOpen: () => showToast({ message: "Agreement PDF downloaded (sample)." }),
+    },
+    ...(identity.kind === "Emirates ID"
+      ? [
+          { name: "Emirates ID, front", file: identity.front, ok: "Verified" },
+          { name: "Emirates ID, back", file: identity.back, ok: "Verified" },
+        ]
+      : [{ name: "Passport", file: identity.passport, ok: "Verified" }]),
+    ...(about.type === "Company" ? [{ name: "Trade licence", file: about.licence, ok: "Valid to Mar 2027" }] : []),
+    ...homes.map(({ listing }) => ({
+      name: `Title deed or tenancy, ${homeTitle(listing)}`,
+      file: listing.content.deedFile,
+      ok: "On file",
+      to: `/owner/properties/${listing.id}/documents`,
+    })),
+  ];
   return (
-    <Page title="Documents" lead="Everything we hold for you. IDs are encrypted and only the approvals team can open them.">
-      <Card title="Agreement">
-        <ul className="doc-list">
-          {row(
-            "Management agreement",
-            app.agreement.signedOn !== undefined ? `Signed by ${app.agreement.name} on ${fullDay(app.agreement.signedOn)}` : "",
-            app.agreement.agreed ? <Chip tone="success" icon="check">Signed</Chip> : <Chip tone="warning" icon="alert">Not signed</Chip>,
-            <Button variant="secondary" onClick={() => showToast({ message: "Agreement PDF downloaded (sample)." })}><Icon name="download" size={16} />PDF</Button>,
-          )}
+    <Page title="Documents" lead="Everything we hold for you. IDs are encrypted, and only the approvals team can open them.">
+      {homes.length > 0 && (
+        <section className="home-part" aria-labelledby="permits-title">
+          <header>
+            <h2 id="permits-title">Holiday home permits</h2>
+          </header>
+          <ul className="permits">
+            {homes.map(({ listing: { id, content } }) => {
+              const days = permitDays(content);
+              const soon = days === null || days <= 60;
+              return (
+                <li key={id} className={`tone-${days === null || days < 30 ? "error" : soon ? "warning" : "success"}`}>
+                  <b className="door-number">{content.unitNumber}</b>
+                  <p>
+                    <strong>{content.title}</strong>
+                    <small>{content.permitNumber ? `DET permit ${content.permitNumber}` : "No DET permit yet"}</small>
+                  </p>
+                  <div className="permit-life">
+                    <p>
+                      {days === null ? "We need a permit before this home can go on sale." : days < 0 ? `Ran out on ${shortDay(days)}. New bookings are paused.` : `Valid to ${fullDay(days)}`}
+                      {days !== null && days >= 0 && <span>{plural(days, "day")} left</span>}
+                    </p>
+                    <i aria-hidden="true">
+                      <b style={{ width: `${days === null ? 0 : Math.min(100, Math.max(2, (days / 365) * 100))}%` }} />
+                    </i>
+                  </div>
+                  <Button variant="secondary" onClick={() => navigate(`/owner/properties/${id}/documents`)}>
+                    {soon ? "Upload permit" : "Open"}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <section className="home-part" aria-labelledby="papers-title">
+        <header>
+          <h2 id="papers-title">Your papers</h2>
+        </header>
+        <ul className="papers">
+          {papers.map(({ name, file, ok, to, onOpen }) => (
+            <li key={name}>
+              <span className="paper-mark" aria-hidden="true">
+                <Icon name="document" size={18} />
+              </span>
+              <p>
+                <strong>{name}</strong>
+                <small>{file || "Not uploaded yet"}</small>
+              </p>
+              {file ? <Chip tone="success" icon="check">{ok}</Chip> : <Chip tone="warning" icon="alert">Missing</Chip>}
+              {onOpen && file && <IconButton icon="download" label={`Download: ${name}`} onClick={onOpen} />}
+              {to && <IconButton icon="right" label={`Open: ${name}`} onClick={() => navigate(to)} />}
+            </li>
+          ))}
         </ul>
-      </Card>
-      <Card title="Identity">
-        <ul className="doc-list">
-          {app.identity.kind === "Emirates ID" ? (
-            <>
-              {row("Emirates ID, front", app.identity.front, app.identity.front ? <Chip tone="success" icon="check">Verified</Chip> : <Chip tone="warning" icon="alert">Missing</Chip>)}
-              {row("Emirates ID, back", app.identity.back, app.identity.back ? <Chip tone="success" icon="check">Verified</Chip> : <Chip tone="warning" icon="alert">Missing</Chip>)}
-            </>
-          ) : (
-            row("Passport", app.identity.passport, <Chip tone="success" icon="check">Verified</Chip>)
-          )}
-          {app.about.type === "Company" && row("Trade licence", app.about.licence, <Chip tone="info" icon="clock">Expires Mar 2027</Chip>)}
-        </ul>
-      </Card>
-      {listings
-        .filter(({ status }) => status !== "Draft")
-        .map((one) => (
-          <Card key={one.id} title={one.content.title} action={<Link className="hq-link" to={`/owner/properties/${one.id}/documents`}>Manage</Link>}>
-            <ul className="doc-list">
-              {row(`DET permit ${one.content.permitNumber}`, one.content.permitFile, permitChip(one.content))}
-              {row("Title deed or tenancy + NOC", one.content.deedFile, one.content.deedFile ? <Chip tone="success" icon="check">On file</Chip> : <Chip tone="warning" icon="alert">Missing</Chip>)}
-            </ul>
-          </Card>
-        ))}
+      </section>
     </Page>
   );
 }
-

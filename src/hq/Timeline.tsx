@@ -22,7 +22,7 @@ import {
   type Stage,
 } from "./data";
 import { rateFor } from "./rates";
-import { canOpen, useHq } from "./store";
+import { useHq } from "./store";
 import { ChannelBadge, ChannelMark, ReadinessMeter, StageChip, UnitThumb } from "./ui";
 
 export type Move = { booking: Booking; start: number; nights: number };
@@ -39,7 +39,7 @@ function Bar({
   width: number;
   onMove?: (move: Move) => void;
 }) {
-  const { setOpen, role, tasks } = useHq();
+  const { setOpen, opens, tasks } = useHq();
   const [card, setCard] = useState<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<{ start: number; nights: number } | null>(null);
   const origin = useRef<{ x: number; edge: boolean } | null>(null);
@@ -153,7 +153,7 @@ function Bar({
             {sale && ` · ${plural(booking.guests, "guest")}`}
           </p>
           <ChannelBadge channel={booking.channel} />
-          {sale && canOpen(role, "bookings") && (
+          {sale && opens("bookings") && (
             <>
               <p>
                 {aed(totalOf(booking))} · {booking.ref}

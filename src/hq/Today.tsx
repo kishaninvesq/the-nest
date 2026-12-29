@@ -23,7 +23,8 @@ import {
   units,
   weekday,
 } from "./data";
-import { alertsFor, canOpen, seesMoney, useHq, type Alert } from "./store";
+import { alertsFor, useHq, type Alert } from "./store";
+import { TaskChip } from "./Operations";
 import { OwnersCard } from "./OwnerAdmin";
 import { Legend } from "./Timeline";
 import {
@@ -337,9 +338,9 @@ function NeedsAttention() {
 const fixTab = { id: "Guests & ID", payment: "Payments", registration: "Guests & ID", cleaning: "Overview" };
 
 function Arrivals({ list }: { list: Booking[] }) {
-  const { tasks, setOpen, update, showToast, role } = useHq();
+  const { tasks, setOpen, update, showToast, may, opens } = useHq();
   const refs = list.map(({ ref }) => ref);
-  const acts = canOpen(role, "bookings") && role !== "finance";
+  const acts = may("bookings.edit");
   return (
     <Card
       className="span-6"
@@ -349,9 +350,11 @@ function Arrivals({ list }: { list: Booking[] }) {
         </>
       }
       action={
-        <Link to="/hq/bookings" className="hq-link">
-          All bookings
-        </Link>
+        opens("bookings") && (
+          <Link to="/hq/bookings" className="hq-link">
+            All bookings
+          </Link>
+        )
       }
     >
       {list.length ? (
@@ -416,11 +419,11 @@ function Arrivals({ list }: { list: Booking[] }) {
 }
 
 function Leaving({ departures, inHouse }: { departures: Booking[]; inHouse: Booking[] }) {
-  const { tasks, setOpen, update, showToast, role } = useHq();
+  const { tasks, setOpen, update, showToast, may } = useHq();
   const [tab, setTab] = useState<"Departures" | "In-house">("Departures");
   const list = tab === "Departures" ? departures : inHouse;
   const refs = list.map(({ ref }) => ref);
-  const acts = canOpen(role, "bookings") && role !== "finance";
+  const acts = may("bookings.edit");
   const hold = (one: Booking) =>
     one.deposit === "held"
       ? `Hold releases ${shortDay(endOf(one) + terms.releaseDays)}`
@@ -486,6 +489,52 @@ function Leaving({ departures, inHouse }: { departures: Booking[]; inHouse: Book
         </ul>
       ) : (
         <Empty title={tab === "Departures" ? "No departures today." : "Nobody in-house right now."} />
+      )}
+    </Card>
+  );
+}
+
+/** For people whose day is a list of tasks. Whoever can’t assign people sees only their own. */
+function TasksToday() {
+  const { tasks, may, me } = useHq();
+  const own = !may("operations.assign");
+  const list = tasks.filter((one) => one.due === 0 && (!own || one.who === me));
+  return (
+    <Card
+      className="span-8"
+      title={
+        <>
+          {own ? "Your tasks today" : "Tasks today"} <span className="count">{list.length}</span>
+        </>
+      }
+      action={
+        <Link to="/hq/operations" className="hq-link">
+          Housekeeping
+        </Link>
+      }
+    >
+      {list.length ? (
+        <ul className="rich-list">
+          {list.map((one) => (
+            <li key={one.id}>
+              <UnitThumb unit={unitById(one.unit)} />
+              <button type="button" className="cell-two row-open" onClick={() => navigate(`/hq/operations?task=${one.id}`)}>
+                <span>{one.title}</span>
+                <span>
+                  {unitById(one.unit).code} · {one.window}
+                </span>
+              </button>
+              {!own && (
+                <span className="cell-two is-meta">
+                  <span>{one.who}</span>
+                </span>
+              )}
+              <TaskChip task={one} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty title="Nothing left for you today." />
       )}
     </Card>
   );
@@ -558,9 +607,11 @@ function HeatStrip() {
   );
 }
 
+/** The whole team’s changes, for roles that can read the audit log. Everyone else sees their own. */
 function Activity() {
-  const { audit, bookings } = useHq();
-  const created = bookings
+  const { audit, bookings, opens, me } = useHq();
+  const changes = opens("settings") ? audit : audit.filter(({ who }) => who === me);
+  const created = (opens("bookings") ? bookings : [])
     .filter((one) => isSale(one) && one.created <= 0 && one.created > -3)
     .sort((a, b) => b.created - a.created)
     .slice(0, 4)
@@ -570,7 +621,8 @@ function Activity() {
       when: one.created === 0 ? "Today" : fullDay(one.created).split(" ").slice(0, 3).join(" "),
       channel: one.channel,
     }));
-  const feed = [...audit.slice(0, 6).map((one) => ({ ...one, channel: undefined })), ...created].slice(0, 8);
+  const feed = [...changes.slice(0, 6).map((one) => ({ ...one, channel: undefined })), ...created].slice(0, 8);
+  if (!feed.length) return null;
   return (
     <Card className="span-12" title="Recent activity">
       <ol className="feed">
@@ -590,13 +642,13 @@ function Activity() {
 
 export function Today() {
   const hq = useHq();
-  const { bookings, role, setOpen } = hq;
+  const { bookings, may, opens, setOpen } = hq;
   const today = useToday();
   const { now, then, revenue, occupancy, adr, revpar, daily } = monthToDate(bookings);
   const missing = today.Arrivals.filter(({ id }) => id === "missing");
-  const money = seesMoney(role);
+  const money = may("money");
   /** Sales and content don’t work with stays, so they don’t see who is arriving. */
-  const staysRole = canOpen(role, "bookings") || canOpen(role, "calendar");
+  const staysRole = opens("bookings") || opens("calendar");
   const share = (perf: ReturnType<typeof performance>, all: number) => (all ? perf.revenue / all : 0);
   const byChannel = Object.fromEntries(
     sellingChannels.map((channel) => [
@@ -617,7 +669,7 @@ export function Today() {
           <>
             {" · "}
             {plural(today.Arrivals.length, "arrival")} · {plural(today.Departures.length, "departure")}
-            {canOpen(role, "bookings") && missing.length > 0 && (
+            {opens("bookings") && opens("compliance") && missing.length > 0 && (
               <>
                 {" · "}
                 <button
@@ -631,7 +683,7 @@ export function Today() {
           </>
         )}
       </PageContext>
-      {canOpen(role, "bookings") && role !== "finance" && (
+      {may("bookings.add") && (
         <PageActions>
           <Button onClick={() => navigate("/hq/bookings/new")}>
             <Icon name="plus" size={16} />
@@ -662,23 +714,26 @@ export function Today() {
           className="span-8 today-card"
           title="Today"
           action={
-            <Link to="/hq/operations" className="hq-link">
-              Housekeeping
-            </Link>
+            opens("operations") && (
+              <Link to="/hq/operations" className="hq-link">
+                Housekeeping
+              </Link>
+            )
           }
         >
           <DayTimeline />
         </Card>
       )}
+      {!staysRole && opens("operations") && <TasksToday />}
       <NeedsAttention />
-      {canOpen(role, "owners") && <OwnersCard />}
+      {opens("owners") && <OwnersCard />}
       {staysRole && (
         <>
           <Arrivals list={today.Arrivals} />
           <Leaving departures={today.Departures} inHouse={today["In-house"]} />
         </>
       )}
-      {canOpen(role, "calendar") && <HeatStrip />}
+      {opens("calendar") && <HeatStrip />}
       {money && (
         <Card className="span-4" title="Revenue by channel" action={<small>Month to date</small>}>
           <Donut amounts={byChannel} format={aed} center={{ value: aed(now.revenue), label: "Room revenue" }} />

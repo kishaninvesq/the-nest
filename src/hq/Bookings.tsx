@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { addDays, dayKey, monthName, startOfMonth } from "../booking";
 import { Button, Icon, IconButton } from "../nest";
 import { Menu } from "../controls";
@@ -33,7 +33,7 @@ import {
 } from "./data";
 import { rateFor } from "./rates";
 import { BookingOwnerCard } from "./OwnerAdmin";
-import { canOpen, useHq } from "./store";
+import { useHq } from "./store";
 import { unitName } from "./Timeline";
 import {
   Avatar,
@@ -299,7 +299,7 @@ function DateRangeField({
 }
 
 export function Bookings() {
-  const { bookings, role, setOpen, open, say, showToast, remind, tasks, flow: owned } = useHq();
+  const { bookings, may, setOpen, open, say, showToast, remind, tasks, flow: owned } = useHq();
   const [owner, setOwner] = useState("");
   const ownerIdOf = (unit: string) => owned.listings.find((one) => one.unitId === unit)?.ownerId ?? unitById(unit).owner.id;
   const ownerNameOf = (unit: string) => owned.accounts.find((one) => one.id === ownerIdOf(unit))?.name ?? unitById(unit).owner.name;
@@ -468,7 +468,7 @@ export function Bookings() {
   }
   return (
     <div className="hq-stack">
-      {role !== "finance" && (
+      {may("bookings.add") && (
         <PageActions>
           <Button onClick={() => navigate("/hq/bookings/new")}>
             <Icon name="plus" size={16} />
@@ -633,7 +633,7 @@ export function Bookings() {
         onOpen={(one) => setOpen({ ref: one.ref, list: refs })}
         openLabel={(one) => `booking ${one.ref}, ${one.guest}`}
         empty="No bookings match. Try a wider filter."
-        bulk={(picked, clear) => (
+        bulk={!may("inbox.reply") ? undefined : (picked, clear) => (
           <>
             <Button
               variant="secondary"
@@ -706,6 +706,7 @@ export function ModifyDialog({
   const viaChannel = booking.channel === "airbnb" || booking.channel === "booking";
   return (
     <Confirm
+      panel="calendar"
       title={`Change ${booking.guest}’s stay`}
       action="Save changes"
       disabled={!!blocked || same || length < 1}
@@ -810,6 +811,7 @@ function CancelDialog({ booking, onClose }: { booking: Booking; onClose: () => v
   return (
     <Confirm
       danger
+      panel="close"
       title="Cancel this booking?"
       action="Cancel booking"
       keep="Keep booking"
@@ -864,6 +866,7 @@ function CaptureDialog({ booking, onClose }: { booking: Booking; onClose: () => 
   return (
     <Confirm
       danger
+      panel="wallet"
       title="Capture from the deposit"
       action={`Capture ${aed(amount)}`}
       disabled={!reason.trim() || amount < 1 || amount > terms.deposit}
@@ -904,10 +907,11 @@ function CaptureDialog({ booking, onClose }: { booking: Booking; onClose: () => 
 
 /** Approve or reject an uploaded ID. Shared by the drawer, the review queue and the mobile app. */
 export function IdDecision({ booking }: { booking: Booking }) {
-  const { update, say, showToast, setOpen } = useHq();
+  const { update, say, showToast, setOpen, may } = useHq();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
-  if (booking.id !== "uploaded") return null;
+  // Nobody can approve a document they aren't allowed to open.
+  if (booking.id !== "uploaded" || !may("compliance.approve") || !may("ids")) return null;
   return rejecting ? (
     <div className="decision">
       <Choose
@@ -950,13 +954,17 @@ export function IdDecision({ booking }: { booking: Booking }) {
       <Button
         onClick={() => {
           update(booking.ref, { id: "approved" }, "Approved the ID");
-          showToast({
-            message: "ID approved. Next: registration",
-            action: {
-              label: "Submit registration",
-              run: () => setOpen({ ref: booking.ref, tab: "Guests & ID" }),
-            },
-          });
+          showToast(
+            may("compliance.register")
+              ? {
+                  message: "ID approved. Next: registration",
+                  action: {
+                    label: "Submit registration",
+                    run: () => setOpen({ ref: booking.ref, tab: "Guests & ID" }),
+                  },
+                }
+              : { message: "ID approved" },
+          );
         }}
       >
         Approve ID
@@ -1006,6 +1014,11 @@ export function RegistrationForm({ booking }: { booking: Booking }) {
 
 const tabs = ["Overview", "Guests & ID", "Messages", "Activity"] as const;
 type BookingTab = (typeof tabs)[number];
+/** IDs belong to Compliance and messages to the Inbox, so those tabs follow the role’s screens. */
+function useBookingTabs() {
+  const { opens } = useHq();
+  return tabs.filter((one) => (one === "Guests & ID" ? opens("compliance") : one !== "Messages" || opens("inbox")));
+}
 /** Older links still ask for the Payments tab. Money now lives on the overview. */
 const tabFor = (start?: string): BookingTab =>
   start === "Payments" ? "Overview" : (tabs.find((one) => one === start) ?? "Overview");
@@ -1043,7 +1056,7 @@ const viaChannel = (booking: Booking) =>
   booking.channel === "airbnb" || booking.channel === "booking";
 /** The payment, said plainly: who collected it, and whether anything is still due. */
 function PaymentCard({ booking }: { booking: Booking }) {
-  const { update, say, showToast } = useHq();
+  const { update, say, showToast, may } = useHq();
   return (
     <section className="sub-card">
       <header>
@@ -1067,7 +1080,7 @@ function PaymentCard({ booking }: { booking: Booking }) {
             : `${aed(totalOf(booking))} charged through The Nest’s card gateway.`
           : `${aed(totalOf(booking))} is still due. Dates are held for 24 hours after a link is sent.`}
       </p>
-      {!booking.paid && booking.state === "active" && (
+      {!booking.paid && booking.state === "active" && may("bookings.pay") && (
         <div className="decision">
           <Button
             variant="secondary"
@@ -1097,7 +1110,7 @@ function PaymentCard({ booking }: { booking: Booking }) {
 
 /** A hold is not money in or out: it shows on its own, never as a payment. */
 export function DepositCard({ booking }: { booking: Booking }) {
-  const { update, showToast } = useHq();
+  const { update, showToast, may } = useHq();
   const [capturing, setCapturing] = useState(false);
   const releaseOn = endOf(booking) + terms.releaseDays;
   const look = {
@@ -1122,9 +1135,9 @@ export function DepositCard({ booking }: { booking: Booking }) {
             ? `A ${aed(terms.deposit)} hold is placed at check-in and released ${terms.releaseDays} days after checkout.`
             : "Nothing is held on the guest’s card now."}
       </p>
-      {booking.state === "active" && (
+      {booking.state === "active" && (may("bookings.deposits") || may("bookings.capture")) && (
         <div className="decision">
-          {booking.deposit === "none" && booking.paid && (
+          {booking.deposit === "none" && booking.paid && may("bookings.deposits") && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -1137,24 +1150,28 @@ export function DepositCard({ booking }: { booking: Booking }) {
           )}
           {booking.deposit === "held" && (
             <>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  update(booking.ref, { deposit: "released" }, "Released the deposit hold");
-                  showToast({
-                    message: "Deposit hold released",
-                    action: {
-                      label: "Undo",
-                      run: () => update(booking.ref, { deposit: "held" }, "Undid the release"),
-                    },
-                  });
-                }}
-              >
-                Release hold
-              </Button>
-              <Button variant="danger" onClick={() => setCapturing(true)}>
-                Capture…
-              </Button>
+              {may("bookings.deposits") && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    update(booking.ref, { deposit: "released" }, "Released the deposit hold");
+                    showToast({
+                      message: "Deposit hold released",
+                      action: {
+                        label: "Undo",
+                        run: () => update(booking.ref, { deposit: "held" }, "Undid the release"),
+                      },
+                    });
+                  }}
+                >
+                  Release hold
+                </Button>
+              )}
+              {may("bookings.capture") && (
+                <Button variant="danger" onClick={() => setCapturing(true)}>
+                  Capture…
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -1165,8 +1182,7 @@ export function DepositCard({ booking }: { booking: Booking }) {
 }
 
 function GuestsAndId({ booking }: { booking: Booking }) {
-  const { role, update, remind } = useHq();
-  const edits = role !== "finance";
+  const { may, update, remind } = useHq();
   return (
     <>
       <Facts
@@ -1184,24 +1200,24 @@ function GuestsAndId({ booking }: { booking: Booking }) {
           ],
         ]}
       />
-      {(booking.id === "missing" || booking.id === "rejected") && edits ? (
+      {booking.id === "missing" || booking.id === "rejected" ? (
         <div className="decision">
           <p>
             {booking.guest} hasn’t uploaded {booking.id === "rejected" ? "a new" : "an"} ID yet.
           </p>
-          <Button variant="secondary" onClick={() => remind(booking)}>
-            Request ID
-          </Button>
+          {may("inbox.reply") && (
+            <Button variant="secondary" onClick={() => remind(booking)}>
+              Request ID
+            </Button>
+          )}
         </div>
       ) : (
-        edits && (
-          <>
-            <SecureViewer key={booking.ref} booking={booking} />
-            <IdDecision booking={booking} />
-          </>
-        )
+        <>
+          <SecureViewer key={booking.ref} booking={booking} />
+          <IdDecision booking={booking} />
+        </>
       )}
-      {edits && booking.state === "active" && (
+      {may("compliance.register") && booking.state === "active" && (
         <>
           <h3>DET registration</h3>
           <RegistrationForm booking={booking} />
@@ -1236,7 +1252,7 @@ const savedReply = (name: string, booking: Booking) =>
   })[name] ?? "";
 
 export function MessagesPane({ booking, limit }: { booking: Booking; limit?: number }) {
-  const { role, threads, say } = useHq();
+  const { may, threads, say } = useHq();
   const [text, setText] = useState("");
   const thread = threads.find((one) => one.ref === booking.guest);
   const messages = thread ? (limit ? thread.messages.slice(-limit) : thread.messages) : [];
@@ -1254,7 +1270,7 @@ export function MessagesPane({ booking, limit }: { booking: Booking; limit?: num
           <p className="card-note">No messages yet.</p>
         )}
       </div>
-      {role !== "finance" && (
+      {may("inbox.reply") && (
         <form
           className="composer"
           onSubmit={(event) => {
@@ -1325,16 +1341,16 @@ export function BookingTabs({
   tab?: BookingTab;
   onTab?: (tab: BookingTab) => void;
 }) {
-  const { role } = useHq();
+  const shown = useBookingTabs();
   const [own, setOwn] = useState<BookingTab>(tabFor(start));
-  const tab = controlled ?? own;
+  const asked = controlled ?? own;
+  const tab = shown.includes(asked) ? asked : "Overview";
   const setTab = onTab ?? setOwn;
-  const edits = role !== "finance";
   return (
     <>
       <Tabs
         label="Booking sections"
-        tabs={edits ? tabs : tabs.filter((one) => one !== "Guests & ID" && one !== "Messages")}
+        tabs={shown}
         value={tab}
         onChange={setTab}
       />
@@ -1372,9 +1388,14 @@ export function ReadinessChecklist({
   booking: Booking;
   onTab?: (tab: BookingTab) => void;
 }) {
-  const { tasks, remind, update, say, showToast, role } = useHq();
+  const { tasks, remind, update, say, showToast, may, opens } = useHq();
   const items = readinessOf(booking, tasks);
-  const edits = role !== "finance";
+  const can = {
+    id: booking.id === "uploaded" ? opens("compliance") : may("inbox.reply"),
+    payment: may("bookings.pay"),
+    registration: may("compliance.register"),
+    cleaning: false,
+  };
   const act = (key: string) => {
     if (key === "id") {
       if (booking.id === "uploaded") onTab?.("Guests & ID");
@@ -1409,7 +1430,7 @@ export function ReadinessChecklist({
               {key === "registration" ? "DET registration" : label}
               <small>{text}</small>
             </span>
-            {!done && action && edits && booking.state === "active" && (
+            {!done && action && can[key] && booking.state === "active" && (
               <Button variant="secondary" onClick={() => act(key)}>
                 {action}
                 <span className="sr-only"> for {label}</span>
@@ -1487,7 +1508,7 @@ function MainAction({ booking, onTab }: { booking: Booking; onTab: (tab: Booking
   const left = readinessOf(booking, tasks).filter(({ done }) => !done);
   if (left.length)
     return (
-      <Button onClick={() => onTab(left[0].key === "cleaning" ? "Overview" : "Guests & ID")}>
+      <Button onClick={() => onTab(left[0].key === "id" || left[0].key === "registration" ? "Guests & ID" : "Overview")}>
         Resolve {plural(left.length, "item")}
       </Button>
     );
@@ -1514,41 +1535,37 @@ function MoreMenu({
   booking: Booking;
   onDialog: (dialog: "modify" | "cancel") => void;
 }) {
-  const { update } = useHq();
-  if (booking.state !== "active" || booking.out) return <span />;
+  const { update, may } = useHq();
+  if (booking.state !== "active" || booking.out || !(may("bookings.edit") || may("bookings.cancel"))) return <span />;
+  const options = [
+    ...(may("bookings.edit") ? [{ label: "Modify dates or unit…", onSelect: () => onDialog("modify") }] : []),
+    ...(may("bookings.cancel") && booking.start >= 0 && !booking.in
+      ? [{ label: "Cancel booking…", onSelect: () => onDialog("cancel") }]
+      : []),
+    ...(may("bookings.edit") && booking.start === 0 && !booking.in
+      ? [
+          {
+            label: "Mark as no-show",
+            onSelect: () => update(booking.ref, { state: "noshow" }, "Marked as a no-show"),
+          },
+        ]
+      : []),
+  ];
+  if (!options.length) return <span />;
   return (
-    <Menu
-      label="More actions"
-      triggerClass="icon-btn"
-      className="more-menu"
-      options={[
-        { label: "Modify dates or unit…", onSelect: () => onDialog("modify") },
-        ...(booking.start >= 0 && !booking.in
-          ? [{ label: "Cancel booking…", onSelect: () => onDialog("cancel") }]
-          : []),
-        ...(booking.start === 0 && !booking.in
-          ? [
-              {
-                label: "Mark as no-show",
-                onSelect: () => update(booking.ref, { state: "noshow" }, "Marked as a no-show"),
-              },
-            ]
-          : []),
-      ]}
-    >
+    <Menu label="More actions" triggerClass="icon-btn" className="more-menu" options={options}>
       <Icon name="dots" size={18} />
     </Menu>
   );
 }
 
 export function BookingDrawer() {
-  const { open, setOpen, booking: find, role, removeBooking, showToast } = useHq();
+  const { open, setOpen, booking: find, may, opens, removeBooking, showToast } = useHq();
   const [dialog, setDialog] = useState<"" | "modify" | "cancel">("");
   const [tab, setTab] = useState<BookingTab>(tabFor(open?.tab));
   const booking = open && find(open.ref);
   if (!open || !booking) return null;
   const close = () => setOpen(null);
-  const edits = role === "admin" || role === "agent";
   const index = open.list?.indexOf(open.ref) ?? -1;
   const step = (by: number) => {
     const ref = index < 0 ? undefined : open.list?.[index + by];
@@ -1558,25 +1575,6 @@ export function BookingDrawer() {
     setOpen(null);
     navigate(`/hq/bookings/${booking.ref}`);
   };
-  // Housekeeping needs to know who is coming and when, but not IDs, payments or messages.
-  if (!canOpen(role, "bookings"))
-    return (
-      <Drawer
-        title={unitById(booking.unit).code}
-        onClose={close}
-        onPrev={step(-1)}
-        onNext={step(1)}
-      >
-        <Facts
-          rows={[
-            ["Guest", booking.guest],
-            ["Dates", `${fullDay(booking.start)} → ${fullDay(endOf(booking))}`],
-            ["Arrival", `Around ${booking.arrival}`],
-            ["Requests", booking.note || "None"],
-          ]}
-        />
-      </Drawer>
-    );
   if (!isSale(booking))
     return (
       <Drawer
@@ -1588,7 +1586,7 @@ export function BookingDrawer() {
         }
         onClose={close}
         footer={
-          edits && (
+          may("calendar.unblock") && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -1611,6 +1609,39 @@ export function BookingDrawer() {
         />
       </Drawer>
     );
+  // Without the Bookings screen, a role sees who is coming and when, and the part it works with:
+  // IDs with Compliance, money with Payments. Housekeeping gets neither.
+  if (!opens("bookings"))
+    return (
+      <Drawer
+        title={unitById(booking.unit).code}
+        onClose={close}
+        onPrev={step(-1)}
+        onNext={step(1)}
+      >
+        <Facts
+          rows={[
+            ["Guest", booking.guest],
+            ["Dates", `${fullDay(booking.start)} → ${fullDay(endOf(booking))}`],
+            ["Arrival", `Around ${booking.arrival}`],
+            ["Requests", booking.note || "None"],
+          ]}
+        />
+        {opens("compliance") && (
+          <>
+            <h3>Guests & ID</h3>
+            <GuestsAndId booking={booking} />
+          </>
+        )}
+        {opens("payments") && (
+          <div className="overview-stack">
+            <PaymentCard booking={booking} />
+            <DepositCard booking={booking} />
+          </div>
+        )}
+      </Drawer>
+    );
+  const acts = may("inbox.reply") || may("bookings.edit") || may("bookings.cancel");
   return (
     <>
       <Drawer
@@ -1636,27 +1667,29 @@ export function BookingDrawer() {
         onNext={step(1)}
         onFull={full}
         footer={
-          <>
-            {edits ? <MoreMenu booking={booking} onDialog={setDialog} /> : <span />}
-            {role !== "finance" && (
-              <Button variant="secondary" onClick={() => setTab("Messages")}>
-                <Icon name="chat" size={16} />
-                Message
-              </Button>
-            )}
-            {edits && <MainAction booking={booking} onTab={setTab} />}
-          </>
+          acts && (
+            <>
+              <MoreMenu booking={booking} onDialog={setDialog} />
+              {may("inbox.reply") && (
+                <Button variant="secondary" onClick={() => setTab("Messages")}>
+                  <Icon name="chat" size={16} />
+                  Message
+                </Button>
+              )}
+              {may("bookings.edit") && <MainAction booking={booking} onTab={setTab} />}
+            </>
+          )
         }
       >
         {booking.conflict && (
           <p className="inline-note tone-error">
             <Icon name="alert" size={16} />
-            This overlaps another stay in {unitById(booking.unit).code}. Use “Modify dates or
-            unit…” in the ⋯ menu to move it to a free studio.
+            This overlaps another stay in {unitById(booking.unit).code}.
+            {may("bookings.edit") && " Use “Modify dates or unit…” in the ⋯ menu to move it to a free studio."}
           </p>
         )}
         <StaySummary booking={booking} />
-        {canOpen(role, "owners") && <BookingOwnerCard unit={booking.unit} />}
+        {opens("owners") && <BookingOwnerCard unit={booking.unit} />}
         {booking.state === "active" && !booking.out && !booking.in && (
           <ReadinessChecklist booking={booking} onTab={setTab} />
         )}
@@ -1758,7 +1791,7 @@ function PaymentSteps({ booking }: { booking: Booking }) {
 
 /** The booking with room to work: a main column and a side rail. */
 export function BookingPage({ id }: { id: string }) {
-  const { booking: find, bookings, role } = useHq();
+  const { booking: find, bookings, may, opens } = useHq();
   const [dialog, setDialog] = useState<"" | "modify" | "cancel">("");
   const [notes, setNotes] = useState("");
   const booking = find(id);
@@ -1769,7 +1802,7 @@ export function BookingPage({ id }: { id: string }) {
       </Empty>
     );
   const unit = unitById(booking.unit);
-  const edits = role === "admin" || role === "agent";
+  const edits = may("bookings.edit");
   const history = bookings.filter((one) => one.guest === booking.guest && isSale(one));
   const spent = history
     .filter(({ state }) => state === "active")
@@ -1794,7 +1827,7 @@ export function BookingPage({ id }: { id: string }) {
         </div>
         <StageChip booking={booking} />
         <div className="detail-actions">
-          {role !== "finance" && (
+          {may("inbox.reply") && (
             <Button
               variant="secondary"
               onClick={() =>
@@ -1811,7 +1844,7 @@ export function BookingPage({ id }: { id: string }) {
               Modify
             </Button>
           )}
-          {edits && <MoreMenu booking={booking} onDialog={setDialog} />}
+          <MoreMenu booking={booking} onDialog={setDialog} />
         </div>
       </header>
       <div className="hq-grid">
@@ -1837,12 +1870,14 @@ export function BookingPage({ id }: { id: string }) {
               <DepositCard booking={booking} />
             </Card>
           </div>
-          <div id="guests-card">
-            <Card title="Guests & documents">
-              <GuestsAndId booking={booking} />
-            </Card>
-          </div>
-          {role !== "finance" && (
+          {opens("compliance") && (
+            <div id="guests-card">
+              <Card title="Guests & documents">
+                <GuestsAndId booking={booking} />
+              </Card>
+            </div>
+          )}
+          {opens("inbox") && (
             <div id="messages-card">
               <Card
                 title="Messages"
@@ -1864,9 +1899,11 @@ export function BookingPage({ id }: { id: string }) {
           <Card
             title="Unit"
             action={
-              <Link to={`/hq/properties/${unit.id}`} className="hq-link">
-                Open
-              </Link>
+              opens("properties") && (
+                <Link to={`/hq/properties/${unit.id}`} className="hq-link">
+                  Open
+                </Link>
+              )
             }
           >
             <div className="unit-mini">
@@ -1920,7 +1957,8 @@ export function BookingPage({ id }: { id: string }) {
             </label>
             <textarea
               id="booking-notes"
-              placeholder="Only the team sees these notes"
+              placeholder={edits ? "Only the team sees these notes" : "No notes yet"}
+              readOnly={!edits}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
             />
@@ -1939,13 +1977,18 @@ export function BookingPage({ id }: { id: string }) {
 /* New booking, block or owner stay */
 const kinds = { booking: "Booking", blocked: "Block dates", owner: "Owner stay" };
 const types = ["booking", "blocked", "owner"] as const;
-export function NewBooking() {
+export function NewBooking({ onClose }: { onClose: () => void }) {
   const hq = useHq();
-  const { preset, setPreset, clash, addBooking, bookings, setOpen, showToast, me, say, role } = hq;
+  const { preset, setPreset, clash, addBooking, bookings, setOpen, showToast, me, say, may } = hq;
+  // Bookings and closed nights are two permissions. The form only offers what the role can add.
+  const offered = types.filter((one) => may(one === "booking" ? "bookings.add" : "calendar.block"));
+  const form = useId();
+  const leave = () => {
+    setPreset(null);
+    onClose();
+  };
   const asked = new URLSearchParams(window.location.search).get("type");
-  const [type, setType] = useState<"booking" | "blocked" | "owner">(
-    asked === "blocked" || asked === "owner" ? asked : "booking",
-  );
+  const [type, setType] = useState(offered.find((one) => one === asked) ?? offered[0]);
   const [unitId, setUnit] = useState(preset?.unit ?? units[0].id);
   const [start, setStart] = useState(() => {
     if (preset) return preset.start;
@@ -1962,7 +2005,7 @@ export function NewBooking() {
   const [reason, setReason] = useState("");
   const [late, setLate] = useState(false);
   const [note, setNote] = useState("");
-  const [payment, setPayment] = useState("Send payment link");
+  const [payment, setPayment] = useState(may("bookings.pay") ? "Send payment link" : "Collect later");
   const [tried, setTried] = useState(false);
   const unit = unitById(unitId);
   const suggested = Math.round(
@@ -2038,21 +2081,48 @@ export function NewBooking() {
         text: "Here’s your secure payment link. Your dates are held for 24 hours.",
         at: "Now",
       });
-    setPreset(null);
-    showToast({ message: type === "booking" ? `Booking ${ref} created` : "Dates blocked" });
-    navigate(canOpen(role, "calendar") ? "/hq/calendar" : "/hq/bookings");
+    showToast({
+      message: type === "booking" ? `Booking ${ref} created` : type === "owner" ? "Owner stay added" : "Dates blocked",
+    });
+    leave();
     if (type === "booking") setOpen({ ref });
   }
   return (
-    <form className="hq-grid new-booking" noValidate onSubmit={submit}>
-      <div className="span-8 hq-stack">
-        <section className="card">
-          <Tabs
-            label="What to add"
-            tabs={Object.values(kinds)}
-            value={kinds[type]}
-            onChange={(label) => setType(types.find((one) => kinds[one] === label)!)}
-          />
+    <Drawer
+      title={type === "booking" ? "New booking" : kinds[type]}
+      icon="plus"
+      sub={`${unit.code} · ${shortDay(start)} → ${shortDay(start + nights)} · ${plural(nights, "night")}`}
+      wide
+      onClose={leave}
+      footer={
+        <>
+          {type === "booking" && (
+            <p className="foot-total">
+              <small>Total</small>
+              <strong>{aed(totalOf(draft))}</strong>
+            </p>
+          )}
+          <div className="foot-actions">
+            <Button variant="secondary" onClick={leave}>
+              Cancel
+            </Button>
+            <Button type="submit" form={form}>
+              {type === "booking" ? "Create booking" : type === "owner" ? "Add owner stay" : "Block dates"}
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <form id={form} className="panel-form new-booking" noValidate onSubmit={submit}>
+        <section>
+          {offered.length > 1 && (
+            <Tabs
+              label="What to add"
+              tabs={offered.map((one) => kinds[one])}
+              value={kinds[type]}
+              onChange={(label) => setType(types.find((one) => kinds[one] === label)!)}
+            />
+          )}
           <div className="form-grid">
             <Choose
               label="Unit"
@@ -2111,8 +2181,8 @@ export function NewBooking() {
         </section>
         {type === "booking" ? (
           <>
-            <section className="card">
-              <h2>Guest</h2>
+            <section className="panel-section">
+              <h3>Guest</h3>
               <div className="form-grid">
                 <Input
                   label="Name"
@@ -2149,8 +2219,8 @@ export function NewBooking() {
                 </Input>
               </div>
             </section>
-            <section className="card">
-              <h2>Price and extras</h2>
+            <section className="panel-section">
+              <h3>Price and extras</h3>
               <div className="form-grid">
                 <Input label="Nightly rate (AED)" hint={`Suggested: ${suggested}`}>
                   {(id) => (
@@ -2175,12 +2245,14 @@ export function NewBooking() {
                     )}
                   </Input>
                 )}
-                <Choose
-                  label="Payment"
-                  value={payment}
-                  options={["Send payment link", "Mark as paid"]}
-                  onChange={setPayment}
-                />
+                {may("bookings.pay") && (
+                  <Choose
+                    label="Payment"
+                    value={payment}
+                    options={["Send payment link", "Mark as paid"]}
+                    onChange={setPayment}
+                  />
+                )}
               </div>
               <label className="tick">
                 <input
@@ -2202,7 +2274,7 @@ export function NewBooking() {
             </section>
           </>
         ) : type === "blocked" ? (
-          <section className="card">
+          <section className="panel-section">
             <Input label="Why are these dates blocked?">
               {(id) => (
                 <input
@@ -2219,31 +2291,25 @@ export function NewBooking() {
             This stay is for {unit.owner.name}, the owner of {unit.code}. No charge applies.
           </p>
         )}
-      </div>
-      <aside className="span-4 card price-side">
-        <h2>{type === "booking" ? "Price" : "Summary"}</h2>
-        <Facts
-          rows={[
-            ["Unit", unit.code],
-            ["Dates", `${shortDay(start)} → ${shortDay(start + nights)}`],
-          ]}
-        />
         {type === "booking" && (
-          <dl className="price-list">
-            {priceRows(draft).map(({ label, amount }) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{aed(amount)}</dd>
+          <section className="panel-section">
+            <h3>What the guest pays</h3>
+            <dl className="price-list">
+              {priceRows(draft).map(({ label, amount }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{aed(amount)}</dd>
+                </div>
+              ))}
+              <div className="is-total">
+                <dt>Total</dt>
+                <dd>{aed(totalOf(draft))}</dd>
               </div>
-            ))}
-            <div className="is-total">
-              <dt>Total</dt>
-              <dd>{aed(totalOf(draft))}</dd>
-            </div>
-          </dl>
+            </dl>
+          </section>
         )}
         {tried && problems.length > 0 && (
-          <div className="inline-note tone-error" role="alert">
+          <div className="inline-note tone-error" role="alert" ref={(box) => box?.scrollIntoView({ block: "nearest" })}>
             <Icon name="alert" size={16} />
             <ul>
               {problems.map((one) => (
@@ -2252,24 +2318,7 @@ export function NewBooking() {
             </ul>
           </div>
         )}
-        <Button type="submit">
-          {type === "booking"
-            ? "Create booking"
-            : type === "owner"
-              ? "Add owner stay"
-              : "Block dates"}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setPreset(null);
-            window.history.back();
-          }}
-        >
-          Go back
-        </Button>
-        <p className="card-note">Today is {fullDay(TODAY)}.</p>
-      </aside>
-    </form>
+      </form>
+    </Drawer>
   );
 }

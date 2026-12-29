@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dialog } from "../controls";
-import { aed, day, endOf, fromInput, fullDay, inputDay, monthStart, percent, performance, plural, shortDay, weekday } from "../hq/data";
+import { aed, day, fromInput, fullDay, inputDay, monthStart, percent, performance, plural, shortDay, weekday } from "../hq/data";
 import {
   bedKinds,
   changedGroups,
@@ -11,14 +10,16 @@ import {
   photoSrc,
   type ListingContent,
 } from "../hq/flow";
-import { FileField, ListingPill, PhotoManager, Stepper } from "../hq/flowUi";
+import { FileField, ListingPill, ListingPreview, PhotoManager, Stepper } from "../hq/flowUi";
 import { useHq } from "../hq/store";
-import { Kpi } from "../hq/Today";
-import { Card, Choose, Empty, Facts, Input, Ring, Switch } from "../hq/ui";
-import { Button, Icon, IconButton } from "../nest";
+import { Card, Choose, Empty, Facts, FormPanel, Input, Ring, Split, Switch, useRoomy, useTabInView, type Tone } from "../hq/ui";
+import { Button, Icon, IconButton, type IconName } from "../nest";
 import { Link, navigate } from "../router";
 import { feeOf, upcomingSales, useOwner } from "./context";
-import { BookingPanel, MonthCalendar, permitChip, StayDialogs } from "./Screens";
+import { itemsFor, monthName, rateOn, type CalItem } from "./nights";
+import { averageOf, Fortnight, Says, Stays } from "./parts";
+import { MonthCalendar, permitChip, Picked, StayDialogs } from "./Screens";
+import { WindowKey } from "./Street";
 import { stepForField } from "./Wizard";
 
 const tabs = [
@@ -33,11 +34,14 @@ const tabs = [
 ] as const;
 
 export function ManageProperty({ id, tab }: { id: string; tab: string }) {
-  const { state, me, act, who, readOnly } = useOwner();
+  const { state, me, act, who } = useOwner();
   const { bookings, reviews, showToast } = useHq();
   const listing = listingById(state, id);
-  const [dialog, setDialog] = useState<"" | "block" | "owner">("");
-  const [picked, setPicked] = useState<string>("");
+  const [back, setBack] = useState(0);
+  const [dialog, setDialog] = useState<{ kind: "block" | "owner"; on?: number } | null>(null);
+  const plan = (kind: "block" | "owner", on?: number) => act(() => setDialog({ kind, on }));
+  const [picked, setPicked] = useState<CalItem | null>(null);
+  const nav = useTabInView<HTMLElement>(tab);
   useEffect(() => {
     if (listing && (listing.status === "Draft" || listing.status === "Changes requested"))
       navigate(`/owner/properties/${id}/edit/${listing.status === "Draft" ? "basics" : stepForField(listing.comments[0]?.field ?? "")}`, { replace: true });
@@ -53,16 +57,26 @@ export function ManageProperty({ id, tab }: { id: string; tab: string }) {
   const mine = reviews.filter((one) => one.unit === listing.unitId);
   const days = permitDays(c);
   const inReview = listing.status === "Submitted" || listing.status === "In review";
-  const pickedStay = bookings.find((one) => one.ref === picked);
+  const todo: { tone: Tone; icon: IconName; text: string; action: string; to: string }[] = [];
+  if (days !== null && days <= 60)
+    todo.push({
+      tone: days < 30 ? "error" : "warning",
+      icon: "alert",
+      text: `${days < 0 ? "The permit has run out." : `The permit ends in ${plural(days, "day")}.`} Send us the renewed one.`,
+      action: "Upload permit",
+      to: "documents",
+    });
+  if (listing.pending?.state === "Changes requested") todo.push({ tone: "warning", icon: "chat", text: "Our team asked for changes to your edits.", action: "Open", to: "listing" });
+  if (c.photos.length < 15) todo.push({ tone: "info", icon: "camera", text: `Homes with 15 photos get more bookings. This one has ${c.photos.length}.`, action: "Add photos", to: "photos" });
   return (
-    <div className="hq-stack manage">
+    <Split
+      className="manage"
+      side={
+        <>
       <div className="manage-head">
         <div className="manage-cover">{c.photos[0] && <img src={photoSrc(c.photos[0].src)} alt="" />}</div>
         <div className="manage-title">
-          <Link to="/owner/properties" className="hq-link">
-            <Icon name="left" size={14} /> All properties
-          </Link>
-          <h1>{c.title}</h1>
+          <h3>{c.title}</h3>
           <p>
             {c.building}
             {c.unitNumber && ` · Unit ${c.unitNumber}`} · {c.type} · {c.guests} guests
@@ -105,81 +119,91 @@ export function ManageProperty({ id, tab }: { id: string; tab: string }) {
           With our team for review. We reply within 2 working days, and you can’t edit it until then.
         </p>
       )}
-      <nav className="hq-tabs manage-tabs" aria-label="Property sections">
+      <nav ref={nav} className="hq-tabs" aria-label="Property sections">
         {tabs.map(([key, label]) => (
           <Link key={key} to={`/owner/properties/${id}${key && `/${key}`}`} aria-current={current[0] === key ? "page" : undefined}>
             {label}
           </Link>
         ))}
       </nav>
+        </>
+      }
+    >
       {current[0] === "" && (
         <>
-          <div className="kpi-row">
-            <Kpi label="Occupancy this month" value={percent(now.occupancy)} note={plural(now.nights, "night")} />
-            <Kpi label="Booked, next 30 days" value={aed(earned)} note="Net to you" />
-            <Kpi label="Nightly rate" value={aed(c.base)} note={me.mode === "Fully managed" ? "Set by The Nest" : `Weekend ${aed(c.weekend)}`} />
-            <Kpi label="Rating" value={mine.length ? (mine.reduce((sum, one) => sum + one.stars, 0) / mine.length).toFixed(1) : "—"} note={plural(mine.length, "review")} />
-          </div>
-          <div className="hq-grid">
-            <Card className="span-7" title="Upcoming bookings">
-              {upcoming.length ? (
-                <ul className="recent-list">
-                  {upcoming.slice(0, 6).map((one) => (
-                    <li key={one.ref}>
-                      <button type="button" onClick={() => setPicked(one.ref)}>
-                        <strong>{one.guest.split(" ")[0]} {one.guest.split(" ").at(-1)![0]}.</strong>
-                        <span>
-                          {shortDay(one.start)} – {shortDay(endOf(one))} · {plural(one.nights, "night")}
-                        </span>
-                      </button>
-                      <span className="end">{aed(feeOf(one).net)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hq-empty">No bookings yet.</p>
-              )}
-            </Card>
-            <Card className="span-5" title="To do">
+          {listing.unitId && (
+            <>
+              <dl className="figures">
+                <div>
+                  <dt>Booked in {monthName(0)}</dt>
+                  <dd>{percent(now.occupancy)}</dd>
+                </div>
+                <div>
+                  <dt>Your next 30 days</dt>
+                  <dd>{aed(earned)}</dd>
+                </div>
+                <div>
+                  <dt>Nightly rate</dt>
+                  <dd>{aed(c.base)}</dd>
+                </div>
+                <div>
+                  <dt>{mine.length ? `Rating, ${plural(mine.length, "review")}` : "No reviews yet"}</dt>
+                  <dd>{mine.length ? averageOf(mine).toFixed(1) : "—"}</dd>
+                </div>
+              </dl>
+              <section className="home-part" aria-labelledby="fortnight-title">
+                <header>
+                  <h3 id="fortnight-title">The next two weeks</h3>
+                  <WindowKey />
+                </header>
+                <Fortnight items={itemsFor(listing, bookings, state.blocks)} />
+                <small className="home-card-dates">
+                  <span>Tonight</span>
+                  <span>{shortDay(13)}</span>
+                </small>
+              </section>
+            </>
+          )}
+          <div className="manage-pair">
+          {todo.length > 0 && (
+            <section className="home-part" aria-labelledby="todo-title">
+              <header>
+                <h3 id="todo-title">To do</h3>
+              </header>
               <ul className="todo-list">
-                {days !== null && days <= 60 && (
-                  <li className={`tone-${days < 30 ? "error" : "warning"}`}>
-                    <Icon name="alert" size={16} />
-                    <p>{days < 0 ? "The permit has expired." : `The permit expires in ${plural(days, "day")}.`} Upload the renewed one.</p>
-                    <Button variant="secondary" onClick={() => navigate(`/owner/properties/${id}/documents`)}>Upload</Button>
+                {todo.map(({ tone, icon, text, action, to }) => (
+                  <li key={text} className={`tone-${tone}`}>
+                    <Icon name={icon} size={18} />
+                    <p>{text}</p>
+                    <Button variant="secondary" onClick={() => navigate(`/owner/properties/${id}/${to}`)}>
+                      {action}
+                    </Button>
                   </li>
-                )}
-                {listing.pending?.state === "Changes requested" && (
-                  <li className="tone-warning">
-                    <Icon name="chat" size={16} />
-                    <p>Our team asked for changes to your edits.</p>
-                    <Button variant="secondary" onClick={() => navigate(`/owner/properties/${id}/listing`)}>Open</Button>
-                  </li>
-                )}
-                {c.photos.length < 15 && (
-                  <li className="tone-info">
-                    <Icon name="camera" size={16} />
-                    <p>Listings with 15 photos get more bookings. You have {c.photos.length}.</p>
-                    <Button variant="secondary" onClick={() => navigate(`/owner/properties/${id}/photos`)}>Add</Button>
-                  </li>
-                )}
+                ))}
               </ul>
-            </Card>
+            </section>
+          )}
+          <section className="home-part" aria-labelledby="upcoming-title">
+            <header>
+              <h3 id="upcoming-title">Next at your door</h3>
+            </header>
+            {upcoming.length ? <Stays oneHome rows={upcoming.slice(0, 5)} onOpen={(one) => setPicked({ ref: one.ref, start: one.start, nights: one.nights, kind: one.channel, label: "", booking: one })} /> : <p className="home-quiet">No stays booked yet.</p>}
+          </section>
           </div>
         </>
       )}
       {current[0] === "calendar" && (
-        <Card
-          title="Calendar"
-          action={
+        <section className="home-part" aria-labelledby="calendar-title">
+          <header>
+            <h3 id="calendar-title">Calendar</h3>
             <span className="card-actions">
-              <Button variant="secondary" onClick={() => setDialog("block")}>Block dates</Button>
-              <Button onClick={() => setDialog("owner")}>Book an owner stay</Button>
+              <Button variant="secondary" onClick={() => plan("block")}>Block dates</Button>
+              <Button onClick={() => plan("owner")}>Book an owner stay</Button>
             </span>
-          }
-        >
-          <MonthCalendar listing={listing} onPick={(item) => item.booking && setPicked(item.booking.ref)} />
-        </Card>
+          </header>
+          <MonthCalendar listing={listing} back={back} onBack={setBack} onPick={setPicked} onFree={(on) => plan("owner", on)} />
+          <WindowKey />
+        </section>
       )}
       {current[0] === "rates" && <RatesTab id={id} />}
       {current[0] === "listing" && <ListingTab id={id} />}
@@ -187,31 +211,21 @@ export function ManageProperty({ id, tab }: { id: string; tab: string }) {
       {current[0] === "rules" && <RulesTab id={id} />}
       {current[0] === "documents" && <DocumentsTab id={id} />}
       {current[0] === "reviews" && (
-        <Card title="Reviews" action={<small>Read-only</small>}>
-          {mine.length ? (
-            <ul className="review-list">
-              {mine.map((one) => (
-                <li key={one.id}>
-                  <p className="review-stars" aria-label={`${one.stars} out of 5`}>
-                    {"★".repeat(one.stars)}
-                    <span aria-hidden="true">{"★".repeat(5 - one.stars)}</span>
-                  </p>
-                  <p>“{one.text}”</p>
-                  <small>
-                    {one.guest.split(" ")[0]} · {fullDay(one.on)}
-                  </small>
-                  {one.reply && <p className="review-reply">Our reply: {one.reply}</p>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hq-empty">No reviews yet. They show here after guests check out.</p>
-          )}
-        </Card>
+        <section className="home-part" aria-labelledby="reviews-title">
+          <header>
+            <h3 id="reviews-title">What guests say</h3>
+            {mine.length > 0 && (
+              <p className="says-score">
+                <strong>{averageOf(mine).toFixed(1)}</strong> out of 5, from {plural(mine.length, "review")}
+              </p>
+            )}
+          </header>
+          {mine.length ? <Says rows={mine} /> : <p className="home-quiet">No reviews yet. They show here after guests check out.</p>}
+        </section>
       )}
-      <StayDialogs listing={listing} open={readOnly ? "" : dialog} onClose={() => setDialog("")} />
-      {pickedStay && <BookingPanel booking={pickedStay} onClose={() => setPicked("")} />}
-    </div>
+      {dialog && <StayDialogs listing={listing} open={dialog.kind} start={dialog.on} onClose={() => setDialog(null)} />}
+      {picked && <Picked item={picked} onClose={() => setPicked(null)} />}
+    </Split>
   );
 }
 
@@ -271,6 +285,7 @@ function ListingTab({ id }: { id: string }) {
   const save = useSave(id);
   const changed = changedGroups(listing.pending?.content ?? listing.content, draft);
   const set = (patch: Partial<ListingContent>) => setDraft({ ...draft, ...patch });
+  const roomy = useRoomy();
   return (
     <div className="hq-stack">
       <PendingBanner id={id} />
@@ -279,7 +294,8 @@ function ListingTab({ id }: { id: string }) {
         Title, description, address and capacity changes need review. The live version stays until we approve them.
       </p>
       <div className="hq-grid">
-        <Card className="span-7" title="Title & description">
+        <div className={`${roomy ? "span-7" : "span-12"} hq-stack`}>
+        <Card title="Title & description">
           <Input label="Title" hint={`${draft.title.length} of 50 characters`}>
             {(fieldId) => <input id={fieldId} maxLength={50} value={draft.title} onChange={(event) => set({ title: event.target.value })} />}
           </Input>
@@ -294,7 +310,7 @@ function ListingTab({ id }: { id: string }) {
             </Input>
           ))}
         </Card>
-        <Card className="span-5" title="Rooms & guests">
+        <Card title="Rooms & guests">
           <Stepper label="Maximum guests" value={draft.guests} min={1} max={10} onChange={(guests) => set({ guests })} />
           {draft.beds.map((bed, index) => (
             <div key={index} className="bed-row">
@@ -308,6 +324,13 @@ function ListingTab({ id }: { id: string }) {
           </Button>
           <Stepper label="Bathrooms" value={draft.bathrooms} min={1} max={5} onChange={(bathrooms) => set({ bathrooms })} />
         </Card>
+        </div>
+        {/* There is room to see it change while you type. */}
+        {roomy && (
+          <Card className="span-5" title="Guests will see">
+            <ListingPreview content={draft} device="mobile" />
+          </Card>
+        )}
       </div>
       <div className="save-bar">
         <p role="status">{changed.length ? `Changed: ${changed.join(", ")}. These need review.` : "No changes yet."}</p>
@@ -359,7 +382,8 @@ function RulesTab({ id }: { id: string }) {
         <Icon name="check" size={16} />
         Rule and check-in changes go live straight away.
       </p>
-      <Card title="House rules">
+      <div className="hq-grid">
+      <Card className="span-6" title="House rules">
         <div className="form-grid">
           <Choose label="Check-in from" value={draft.checkIn} options={["12:00", "13:00", "14:00", "15:00", "16:00", "17:00"]} onChange={(checkIn) => set({ checkIn })} />
           <Choose label="Checkout by" value={draft.checkOut} options={["10:00", "11:00", "12:00"]} onChange={(checkOut) => set({ checkOut })} />
@@ -378,7 +402,7 @@ function RulesTab({ id }: { id: string }) {
         </div>
         <Input label="House rules">{(fieldId) => <textarea id={fieldId} rows={3} value={draft.houseRules} onChange={(event) => set({ houseRules: event.target.value })} />}</Input>
       </Card>
-      <Card title="Check-in">
+      <Card className="span-6" title="Check-in">
         <fieldset className="choice-row">
           <legend>How guests get in</legend>
           {checkInMethods.map((method) => (
@@ -392,6 +416,7 @@ function RulesTab({ id }: { id: string }) {
           {(fieldId) => <textarea id={fieldId} rows={4} value={draft.access} onChange={(event) => set({ access: event.target.value })} />}
         </Input>
       </Card>
+      </div>
       <div className="save-bar">
         <p />
         <Button
@@ -415,12 +440,6 @@ function RatesTab({ id }: { id: string }) {
   const save = useSave(id);
   const managed = me.mode === "Fully managed";
   const dates = Array.from({ length: 35 }, (_, index) => index);
-  const rateOn = (date: number) => {
-    const own = listing.overrides[String(date)];
-    if (own) return { rate: own, own: true };
-    const weekend = [5, 6].includes(day(date).getDay());
-    return { rate: weekend && listing.content.weekend ? listing.content.weekend : listing.content.base, own: false };
-  };
   const field = (label: string, key: "base" | "weekend" | "minStay" | "cleaningFee", prefix = "AED") => (
     <Input label={label}>
       {(fieldId) => (
@@ -453,7 +472,7 @@ function RatesTab({ id }: { id: string }) {
       <Card title="Rate calendar" action={<small>Next 5 weeks{managed ? " · read-only" : " · choose a night to change it"}</small>}>
         <div className="rate-cal">
           {dates.map((date) => {
-            const { rate, own } = rateOn(date);
+            const { rate, own } = rateOn(listing, date);
             return (
               <button
                 key={date}
@@ -475,20 +494,24 @@ function RatesTab({ id }: { id: string }) {
         </div>
       </Card>
       {editing !== null && (
-        <Dialog title={`Price for ${fullDay(editing)}`} onClose={() => setEditing(null)}>
-          <Input label="Nightly rate (AED)">{(fieldId) => <input id={fieldId} type="number" min={100} value={price} onChange={(event) => setPrice(Number(event.target.value))} />}</Input>
-          <div className="dialog-actions">
-            {listing.overrides[String(editing)] && (
+        <FormPanel
+          title={`Price for ${fullDay(editing)}`}
+          icon="tag"
+          sub={listing.content.title}
+          submit="Set price"
+          disabled={price < 100}
+          onClose={() => setEditing(null)}
+          onSubmit={() => act(() => (flow.setOverride(id, editing, price), setEditing(null)))}
+          extra={
+            listing.overrides[String(editing)] ? (
               <Button variant="ghost" onClick={() => act(() => (flow.setOverride(id, editing, null), setEditing(null)))}>
                 Back to the usual rate
               </Button>
-            )}
-            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button disabled={price < 100} onClick={() => act(() => (flow.setOverride(id, editing, price), setEditing(null)))}>
-              Set price
-            </Button>
-          </div>
-        </Dialog>
+            ) : undefined
+          }
+        >
+          <Input label="Nightly rate (AED)" hint="At least AED 100.">{(fieldId) => <input id={fieldId} type="number" min={100} value={price} onChange={(event) => setPrice(Number(event.target.value))} />}</Input>
+        </FormPanel>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import {
   type Channel,
   type Stage,
 } from "./data";
-import { canOpen, useHq } from "./store";
+import { useHq } from "./store";
 import { Legend, Timeline, type Move, type Pick } from "./Timeline";
 import { FilterChip, PageActions, Switch, Tabs } from "./ui";
 
@@ -25,7 +25,7 @@ type Zoom = keyof typeof zooms;
 
 export function CalendarScreen() {
   const hq = useHq();
-  const { role, setPreset } = hq;
+  const { may, opens, setPreset } = hq;
   const [zoom, setZoom] = useState<Zoom>("2 weeks");
   const [from, setFrom] = useState(-2);
   const [building, setBuilding] = useState("");
@@ -39,7 +39,7 @@ export function CalendarScreen() {
   const [move, setMove] = useState<Move | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const { days, width, step } = zooms[zoom];
-  const edits = role === "admin" || role === "agent";
+  const [moves, adds, blocks] = [may("bookings.edit"), may("bookings.add"), may("calendar.block")];
   const start = (type: string) => {
     if (!pick) return;
     setPreset({ unit: pick.unit, start: pick.start, nights: pick.nights });
@@ -47,11 +47,11 @@ export function CalendarScreen() {
   };
   return (
     <div className="hq-stack">
-      {edits && (
+      {(adds || blocks) && (
         <PageActions>
-          <Button onClick={() => navigate("/hq/bookings/new")}>
+          <Button onClick={() => navigate(adds ? "/hq/bookings/new" : "/hq/bookings/new?type=blocked")}>
             <Icon name="plus" size={16} />
-            Add booking
+            {adds ? "Add booking" : "Block dates"}
           </Button>
         </PageActions>
       )}
@@ -107,7 +107,7 @@ export function CalendarScreen() {
           onChange={setStage}
         />
         <span className="toolbar-end">
-          {canOpen(role, "bookings") && (
+          {(opens("bookings") || opens("rates")) && (
             <label className="switch-label">
               <Switch label="Show prices" on={prices} onChange={setPrices} />
               Prices
@@ -136,13 +136,23 @@ export function CalendarScreen() {
       </div>
       <Timeline
         {...{ from, days, width, building, owner, groupBy, channel, stage, prices, totals }}
-        onMove={edits ? setMove : undefined}
-        onPick={edits ? setPick : undefined}
+        onMove={moves ? setMove : undefined}
+        onPick={adds || blocks ? setPick : undefined}
       />
-      {edits && (
+      {(moves || adds || blocks) && (
         <p className="card-note">
-          Drag a booking to move it, or drag its end to change the stay. Drag across empty days to
-          add one. Without a mouse, use Add booking, or open a booking and choose Modify.
+          {[
+            moves && "Drag a booking to move it, or drag its end to change the stay.",
+            (adds || blocks) && `Drag across empty days to ${adds ? "add one" : "block them"}.`,
+            `Without a mouse, ${[
+              (adds || blocks) && `use ${adds ? "Add booking" : "Block dates"}`,
+              moves && "open a booking and choose Modify",
+            ]
+              .filter(Boolean)
+              .join(", or ")}.`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
         </p>
       )}
       {move && (
@@ -175,15 +185,21 @@ export function CalendarScreen() {
               {unitById(pick.unit).code} · {shortDay(pick.start)} –{" "}
               {shortDay(pick.start + pick.nights)}
             </p>
-            <button type="button" autoFocus onClick={() => start("")}>
-              New booking
-            </button>
-            <button type="button" onClick={() => start("blocked")}>
-              Block dates
-            </button>
-            <button type="button" onClick={() => start("owner")}>
-              Owner stay
-            </button>
+            {adds && (
+              <button type="button" autoFocus onClick={() => start("")}>
+                New booking
+              </button>
+            )}
+            {blocks && (
+              <>
+                <button type="button" autoFocus={!adds} onClick={() => start("blocked")}>
+                  Block dates
+                </button>
+                <button type="button" onClick={() => start("owner")}>
+                  Owner stay
+                </button>
+              </>
+            )}
           </div>
         </>
       )}

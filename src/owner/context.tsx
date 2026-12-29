@@ -91,21 +91,35 @@ export function ownerMonth(bookings: Booking[], legacy: Owner, back: number, exp
       sample: false,
     };
   }
-  const gross = legacy.units.reduce((sum, id, index) => sum + unitById(id).rate * (17 + ((back * 7 + index * 5) % 8)), 0);
-  const fees = Math.round(gross * (terms.managementFee + 0.11));
-  const spent = legacy.units.length * (back % 2 ? 180 : 95);
+  const homes = legacy.units.map((id, index) => estimate(id, index, back));
+  const add = (key: "gross" | "fees" | "expenses" | "nights") => homes.reduce((sum, one) => sum + one[key], 0);
   return {
     back,
     month: monthOf(monthStart(back)),
-    gross,
-    fees,
-    expenses: spent,
-    net: gross - fees - spent,
-    nights: legacy.units.reduce((sum, _, index) => sum + 17 + ((back * 7 + index * 5) % 8), 0),
+    gross: add("gross"),
+    fees: add("fees"),
+    expenses: add("expenses"),
+    net: add("gross") - add("fees") - add("expenses"),
+    nights: add("nights"),
     status: "Paid",
     paidOn: paidOn(back),
     sample: true,
   };
+}
+const estimate = (unit: string, index: number, back: number) => {
+  const nights = 17 + ((back * 7 + index * 5) % 8);
+  const gross = unitById(unit).rate * nights;
+  return { gross, nights, fees: Math.round(gross * (terms.managementFee + 0.11)), expenses: back % 2 ? 180 : 95 };
+};
+/** The same month's net, home by home. The last home takes the rounding, so the parts add up. */
+export function netByHome(bookings: Booking[], legacy: Owner, back: number, expenses: Parameters<typeof statementFor>[3]) {
+  const nets = legacy.units.map((id, index) => {
+    if (back <= 2) return statementFor(bookings, { ...legacy, units: [id] }, back, expenses).net;
+    const one = estimate(id, index, back);
+    return one.gross - one.fees - one.expenses;
+  });
+  const total = ownerMonth(bookings, legacy, back, expenses).net;
+  return nets.map((net, index) => (index === nets.length - 1 ? total - nets.slice(0, -1).reduce((sum, one) => sum + one, 0) : net));
 }
 /** Stays the owner can see: sales and owner stays on their units, never anyone's details. */
 export const ownerStays = (bookings: Booking[], unitIds: string[]) =>

@@ -56,20 +56,7 @@ export const terms = {
   registrationSystem: "building registration system",
 };
 
-/* People */
-export const roles = {
-  admin: { label: "General manager", person: "Rohail A." },
-  agent: { label: "Reservations agent", person: "Sana Q." },
-  ops: { label: "Housekeeping", person: "Grace M." },
-  finance: { label: "Finance", person: "Hassan R." },
-  sales: { label: "Owner sales", person: "Nadia K." },
-  content: { label: "Content editor", person: "Theo B." },
-  owner: { label: "Owner", person: "Omar Haddad" },
-} as const;
-export type Role = keyof typeof roles;
-export const team = Object.entries(roles)
-  .filter(([key]) => key !== "owner")
-  .map(([key, value]) => ({ key: key as Role, ...value }));
+/* People who can be given a task. Who can sign in, and what they may do, is in access.ts. */
 export const cleaners = ["Grace M.", "Maria S.", "Joseph T."];
 
 /* Portfolio */
@@ -932,6 +919,24 @@ export const initialReviews: Review[] = (
     ["416", -20, 5, "Felt like a hotel, with more space.", false, true, [5, 5, 5, 4]],
     ["105", -26, 4, "Very clean. Wi-Fi dropped once in the evening.", false, false, [5, 4, 5, 4]],
     ["309", -31, 5, "The pool view in the morning is worth it.", true, false, [5, 5, 4, 5]],
+    ["309", -4, 5, "Just like the photos. The pool was quiet in the mornings and check-in took a minute.", true, false, [5, 5, 5, 5]],
+    ["309", -8, 4, "Comfortable and very clean. A second mirror would help.", true, false, [5, 4, 5, 4]],
+    ["309", -16, 5, "Our second stay here this autumn, and we’ve already asked about spring.", false, false, [5, 5, 5, 5]],
+    ["610", -7, 5, "We watched the sunset from the balcony every evening.", true, false, [5, 5, 5, 5]],
+    ["610", -12, 4, "Lovely studio. The AC struggled a little at night.", true, false, [5, 5, 4, 4]],
+    ["610", -18, 5, "Close to everything, and the team found us a late checkout.", false, false, [5, 5, 5, 5]],
+    ["204", -1, 5, "The chair by the window became our favourite spot in Dubai.", false, false, [5, 4, 5, 5]],
+    ["204", -13, 4, "Stylish and easy. The street is a little noisy at weekends.", true, false, [5, 3, 5, 4]],
+    ["311", -1, 5, "Calm, warm and quiet. We slept better than at home.", false, false, [5, 5, 5, 5]],
+    ["311", -6, 5, "We mentioned a draught by the balcony door and had a reply within minutes.", true, false, [5, 5, 5, 4]],
+    ["508", -5, 5, "Small, but so well thought out. The balcony gets the sun until late.", true, false, [5, 5, 5, 5]],
+    ["508", -19, 4, "Six good nights. A bigger wardrobe would make it perfect.", false, false, [5, 4, 5, 4]],
+    ["712", -1, 5, "Cosy and spotless, with a proper desk for working.", false, false, [5, 4, 5, 5]],
+    ["712", -8, 5, "Everything we needed was already there, down to the coffee.", true, false, [5, 4, 5, 5]],
+    ["105", -4, 5, "The terrace at night is the reason to book.", false, false, [5, 5, 5, 5]],
+    ["105", -6, 5, "Good kitchen, good coffee, good location.", true, false, [5, 5, 5, 5]],
+    ["416", -4, 5, "The bed linen is lovely and the whole place smells fresh.", false, false, [5, 5, 5, 5]],
+    ["416", -7, 4, "Comfortable for two. We’d have liked a bigger table.", true, false, [5, 4, 5, 4]],
   ] as const
 ).map(([unit, before, stars, text, replied, shown, parts], index) => {
   const stay = initialBookings
@@ -952,7 +957,7 @@ export const initialReviews: Review[] = (
     reply: replied ? `Thank you, ${stay.guest.split(" ")[0]}. We’re glad you stayed with us.` : "",
     shown,
   };
-});
+}).sort((a, b) => b.on - a.on);
 export type SyncEvent = {
   id: string;
   at: string;

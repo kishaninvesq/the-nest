@@ -6,11 +6,14 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 window.addEventListener("popstate", emit);
 
-/** Keeps `?direction=rtl` while moving between pages, so a whole journey can be checked in RTL. */
+/**
+ * Keeps `?direction=rtl` and `?figma` while moving between pages, so a whole journey can be checked
+ * in RTL, or copied into Figma.
+ */
 function address(to: string) {
   const url = new URL(base + to, window.location.origin);
-  const direction = new URLSearchParams(window.location.search).get("direction");
-  if (direction) url.searchParams.set("direction", direction);
+  const now = new URLSearchParams(window.location.search);
+  for (const name of ["direction", "figma"]) if (now.has(name)) url.searchParams.set(name, now.get(name)!);
   return url.pathname + url.search + url.hash;
 }
 export function navigate(to: string, { replace = false } = {}) {
@@ -50,6 +53,27 @@ export function usePath() {
     return () => void listeners.delete(update);
   }, []);
   return (location.split("?")[0].slice(base.length) || "/").replace(/(.)\/$/, "$1");
+}
+/**
+ * One value in the address, such as `?new=1`. Pages use it for panels that can be opened from
+ * elsewhere, so a link to one works even when its page is already showing.
+ */
+export function useQuery(name: string) {
+  const read = () => new URLSearchParams(window.location.search).get(name) ?? "";
+  const [value, setValue] = useState(read);
+  useEffect(() => {
+    const update = () => setValue(read());
+    listeners.add(update);
+    return () => void listeners.delete(update);
+  }, [name]);
+  const set = (next: string) => {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set(name, next);
+    else url.searchParams.delete(name);
+    window.history.replaceState(null, "", url);
+    emit();
+  };
+  return [value, set] as const;
 }
 /** `?state=declined` and friends put a page into a state that is hard to reach by hand. */
 export const previewState = () => new URLSearchParams(window.location.search).get("state");

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Menu } from "../controls";
 import { Button, Icon, IconButton, Photo } from "../nest";
 import { navigate } from "../router";
 import { PermitChip } from "./Compliance";
@@ -24,8 +25,9 @@ import {
   type Unit,
 } from "./data";
 import { ListingPill } from "./flowUi";
+import { nextStays, RemoveHome, RemoveHomeForm, StayRows } from "./OwnerAdmin";
 import { rateFor } from "./rates";
-import { canOpen, useHq } from "./store";
+import { useHq } from "./store";
 import {
   Card,
   ChannelBadge,
@@ -37,8 +39,10 @@ import {
   Empty,
   Facts,
   Input,
+  LookOnly,
   PageActions,
   Ring,
+  Split,
   Switch,
   Tabs,
   UnitThumb,
@@ -53,7 +57,7 @@ const StatusChip = ({ unit }: { unit: Unit }) => (
   </Chip>
 );
 
-const tabs = ["Overview", "Listing", "Photos", "Amenities", "Check-in", "Fees", "Owner"] as const;
+const tabs = ["Overview", "Listing", "Photos", "Amenities", "Check-in & fees"] as const;
 const amenityGroups: Record<string, string[]> = {
   "Bedroom & linen": ["King bed", "Cotton bed linen", "Blackout curtains"],
   Kitchen: ["Induction hob", "Fridge with freezer", "Microwave", "Kettle"],
@@ -63,7 +67,9 @@ const amenityGroups: Record<string, string[]> = {
 };
 
 function UnitDetail({ unit }: { unit: Unit }) {
-  const { bookings, role, showToast, flow } = useHq();
+  const { bookings, opens, may, showToast, flow } = useHq();
+  const edits = may("properties.edit");
+  const look = { on: !edits, note: "Your role can look at this home, but not change it." };
   const listing = flow.listings.find((one) => one.unitId === unit.id);
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [title, setTitle] = useState(unit.name);
@@ -77,6 +83,8 @@ function UnitDetail({ unit }: { unit: Unit }) {
       { name: "welcome", alt: "" },
     ].filter((photo, index) => !index || photo.name !== unit.img),
   );
+  const [arrival, setArrival] = useState({ from: "15:00", until: "11:00", code: "", wifi: "" });
+  const [removing, setRemoving] = useState(false);
   const now = performance(bookings, monthStart(0), 1, (one) => one.unit === unit.id, 1);
   const saved = () => showToast({ message: `${unit.code} saved` });
   const move = (index: number, by: number) => {
@@ -85,63 +93,101 @@ function UnitDetail({ unit }: { unit: Unit }) {
     setPhotos(next);
   };
   return (
-    <div className="hq-stack">
-      <div className="detail-head">
-        <Photo name={unit.img} position={unit.position} alt="" />
-        <div>
-          <h2>{unit.code}</h2>
-          <p>
-            {unit.name}, {unit.building}
-          </p>
-          <p className="chips">
-            {listing ? <ListingPill status={listing.status} pending={listing.pending?.state} /> : <StatusChip unit={unit} />}
-            <PermitChip unit={unit} />
-          </p>
-        </div>
-        {listing && (
-          <Button variant="secondary" onClick={() => navigate(`/hq/properties/l/${listing.id}`)}>
-            Listing review
-          </Button>
-        )}
-        <Button variant="secondary" onClick={() => navigate("/hq/properties")}>
-          All properties
-        </Button>
-      </div>
-      <Tabs
-        label="Property sections"
-        tabs={tabs.filter((one) => one !== "Owner" || canOpen(role, "owners"))}
-        value={tab}
-        onChange={setTab}
-      />
+    <Split
+      side={
+        <>
+          <div className="detail-head">
+            <Photo name={unit.img} position={unit.position} alt="" />
+            <div>
+              <h2>{unit.code}</h2>
+              <p>
+                {unit.name}, {unit.building}
+              </p>
+              <p className="chips">
+                {listing ? <ListingPill status={listing.status} pending={listing.pending?.state} /> : <StatusChip unit={unit} />}
+                <PermitChip unit={unit} />
+              </p>
+            </div>
+            {listing && (
+              <div className="detail-actions">
+                <Button variant="secondary" onClick={() => navigate(`/hq/properties/l/${listing.id}`)}>
+                  Listing review
+                </Button>
+                {listing.status === "Archived" ? (
+                  <RemoveHome listing={listing} />
+                ) : (
+                  may("properties.delete") && (
+                    <Menu
+                      label={`More for ${unit.code}`}
+                      triggerClass="icon-btn"
+                      options={[{ label: "Remove home…", meta: "Off sale for good. Records are kept.", onSelect: () => setRemoving(true) }]}
+                    >
+                      <Icon name="dots" size={18} />
+                    </Menu>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+          <Tabs label="Property sections" tabs={tabs} value={tab} onChange={setTab} />
+        </>
+      }
+    >
       {tab === "Overview" && (
         <div className="hq-grid">
-          <Card className="span-6" title="Details">
-            <Facts
-              rows={[
-                ["Building", unit.building],
-                ["Floor", unit.floor],
-                ["Unit number", `${unit.id} (sample)`],
-                ["Size", `${unit.size} m²`],
-                ["Sleeps", "2"],
-                ["Permit", `${unit.permit.number}, expires ${fullDay(unit.permit.expires)}`],
-              ]}
-            />
-          </Card>
-          <Card className="span-6" title={`${monthOf(0)} so far`}>
-            <Facts
-              rows={[
-                ["Occupancy", percent(now.occupancy)],
-                ["Nights sold", now.nights],
-                ["Average nightly rate", aed(now.adr)],
-                ["Guest rating", `${unit.rating} out of 5`],
-              ]}
-            />
-          </Card>
+          <div className="span-6 hq-stack">
+            <Card title="Details">
+              <Facts
+                rows={[
+                  ["Building", unit.building],
+                  ["Floor", unit.floor],
+                  ["Unit number", `${unit.id} (sample)`],
+                  ["Size", `${unit.size} m²`],
+                  ["Sleeps", "2"],
+                  ["Permit", `${unit.permit.number}, expires ${fullDay(unit.permit.expires)}`],
+                ]}
+              />
+            </Card>
+            {opens("owners") && (
+              <Card
+                title="Owner"
+                action={
+                  <button type="button" className="hq-link" onClick={() => navigate(`/hq/owners/${unit.owner.id}`)}>
+                    Open owner
+                  </button>
+                }
+              >
+                <Facts
+                  rows={[
+                    ["Name", unit.owner.name],
+                    ["With us since", unit.owner.since],
+                    ["Homes", unit.owner.units.map((id) => unitById(id).code).join(", ")],
+                  ]}
+                />
+              </Card>
+            )}
+          </div>
+          <div className="span-6 hq-stack">
+            <Card title={`${monthOf(0)} so far`}>
+              <Facts
+                rows={[
+                  ["Occupancy", percent(now.occupancy)],
+                  ["Nights sold", now.nights],
+                  ["Average nightly rate", aed(now.adr)],
+                  ["Guest rating", `${unit.rating} out of 5`],
+                ]}
+              />
+            </Card>
+            <Card title="Next stays">
+              <StayRows stays={nextStays(bookings, [unit.id])} empty="Nobody is booked to arrive yet." withUnit={false} />
+            </Card>
+          </div>
         </div>
       )}
       {tab === "Listing" && (
         <div className="hq-grid">
           <Card className="span-8" title="Listing content">
+            <LookOnly {...look}>
             <Input label="Title" hint={`${title.length}/50 characters`}>
               {(id) => (
                 <input
@@ -162,9 +208,12 @@ function UnitDetail({ unit }: { unit: Unit }) {
                 />
               )}
             </Input>
-            <Button variant="dark" onClick={saved}>
-              Save changes
-            </Button>
+            {edits && (
+              <Button variant="dark" onClick={saved}>
+                Save changes
+              </Button>
+            )}
+            </LookOnly>
           </Card>
           <Card className="span-4 website-card" title="On the website">
             <Photo name={unit.img} position={unit.position} alt="" />
@@ -177,6 +226,7 @@ function UnitDetail({ unit }: { unit: Unit }) {
       )}
       {tab === "Photos" && (
         <Card title="Photos">
+          <LookOnly {...look}>
           <ul className="photo-edit">
             {photos.map((photo, index) => (
               <li key={photo.name}>
@@ -207,28 +257,36 @@ function UnitDetail({ unit }: { unit: Unit }) {
                     )}
                   </Input>
                 </div>
-                <IconButton
-                  icon="up"
-                  label={`Move photo ${index + 1} up`}
-                  disabled={!index}
-                  onClick={() => move(index, -1)}
-                />
-                <IconButton
-                  icon="down"
-                  label={`Move photo ${index + 1} down`}
-                  disabled={index === photos.length - 1}
-                  onClick={() => move(index, 1)}
-                />
+                {edits && (
+                  <>
+                    <IconButton
+                      icon="up"
+                      label={`Move photo ${index + 1} up`}
+                      disabled={!index}
+                      onClick={() => move(index, -1)}
+                    />
+                    <IconButton
+                      icon="down"
+                      label={`Move photo ${index + 1} down`}
+                      disabled={index === photos.length - 1}
+                      onClick={() => move(index, 1)}
+                    />
+                  </>
+                )}
               </li>
             ))}
           </ul>
-          <Button variant="dark" disabled={photos.some(({ alt }) => !alt.trim())} onClick={saved}>
-            Save photos
-          </Button>
+          {edits && (
+            <Button variant="dark" disabled={photos.some(({ alt }) => !alt.trim())} onClick={saved}>
+              Save photos
+            </Button>
+          )}
+          </LookOnly>
         </Card>
       )}
       {tab === "Amenities" && (
         <Card title="Amenities">
+          <LookOnly {...look}>
           <div className="amenity-edit">
             {Object.entries(amenityGroups).map(([group, items]) => (
               <fieldset key={group}>
@@ -242,37 +300,53 @@ function UnitDetail({ unit }: { unit: Unit }) {
               </fieldset>
             ))}
           </div>
-          <Button variant="dark" onClick={saved}>
-            Save amenities
-          </Button>
+          {edits && (
+            <Button variant="dark" onClick={saved}>
+              Save amenities
+            </Button>
+          )}
+          </LookOnly>
         </Card>
       )}
-      {tab === "Check-in" && (
+      {tab === "Check-in & fees" && (
+        <div className="hq-grid">
+        <div className="span-7 hq-stack">
         <Card title="Check-in details">
           <p className="inline-note">
             <Icon name="lock" size={16} />
             Guests only see the door code and Wi-Fi after their ID is approved.
           </p>
+          <LookOnly {...look}>
           <div className="form-grid">
-            <Input label="Check-in from">
-              {(id) => <input id={id} type="time" defaultValue="15:00" />}
-            </Input>
-            <Input label="Checkout by">
-              {(id) => <input id={id} type="time" defaultValue="11:00" />}
-            </Input>
-            <Input label="Door code">
-              {(id) => <input id={id} placeholder="Client to supply" />}
-            </Input>
-            <Input label="Wi-Fi name">
-              {(id) => <input id={id} placeholder="Client to supply" />}
-            </Input>
+            {(
+              [
+                ["from", "Check-in from", "time"],
+                ["until", "Checkout by", "time"],
+                ["code", "Door code", "text"],
+                ["wifi", "Wi-Fi name", "text"],
+              ] as const
+            ).map(([key, label, type]) => (
+              <Input key={key} label={label}>
+                {(id) => (
+                  <input
+                    id={id}
+                    type={type}
+                    autoComplete="off"
+                    placeholder={type === "text" ? "Client to supply" : undefined}
+                    value={arrival[key]}
+                    onChange={(event) => setArrival({ ...arrival, [key]: event.target.value })}
+                  />
+                )}
+              </Input>
+            ))}
           </div>
-          <Button variant="dark" onClick={saved}>
-            Save check-in details
-          </Button>
+          {edits && (
+            <Button variant="dark" onClick={saved}>
+              Save check-in details
+            </Button>
+          )}
+          </LookOnly>
         </Card>
-      )}
-      {tab === "Fees" && (
         <Card title="Fees for this unit">
           <Facts
             rows={[
@@ -283,21 +357,36 @@ function UnitDetail({ unit }: { unit: Unit }) {
           />
           <p className="card-note">Change these for every unit in Settings.</p>
         </Card>
-      )}
-      {tab === "Owner" && (
-        <Card title={unit.owner.name}>
+        </div>
+        <div className="span-5 hq-stack">
+        <Card title="What the guest sees">
           <Facts
             rows={[
-              ["With us since", unit.owner.since],
-              ["Units", unit.owner.units.map((id) => unitById(id).code).join(", ")],
+              ["Your home", `${unit.code}, ${unit.building}`],
+              ["Check-in", `From ${arrival.from || "—"}`],
+              ["Checkout", `By ${arrival.until || "—"}`],
+              ["Door code", arrival.code || "Not added yet"],
+              ["Wi-Fi", arrival.wifi || "Not added yet"],
             ]}
           />
-          <Button variant="secondary" onClick={() => navigate(`/hq/owners/${unit.owner.id}`)}>
-            Open owner
-          </Button>
+          <p className="card-note">The last two show once their ID is approved.</p>
         </Card>
+        <Card title="What 3 nights cost a guest">
+            <Facts
+              rows={[
+                [`3 nights at ${aed(unit.rate)}`, aed(unit.rate * 3)],
+                ["Cleaning fee", aed(terms.cleaning)],
+                ["Tourism Dirham", aed(terms.tourism * 3)],
+                ["Total", <strong>{aed(unit.rate * 3 + terms.cleaning + terms.tourism * 3)}</strong>],
+              ]}
+            />
+            <p className="card-note">The {aed(terms.deposit)} deposit is only held, not charged.</p>
+        </Card>
+        </div>
+        </div>
       )}
-    </div>
+      {removing && listing && <RemoveHomeForm listing={listing} onClose={() => setRemoving(false)} />}
+    </Split>
   );
 }
 
@@ -370,7 +459,8 @@ export function Properties({ id }: { id?: string }) {
 /* Rates */
 export function Rates() {
   const hq = useHq();
-  const { bookings, rules, toggleRule, setRates, showToast } = hq;
+  const { bookings, rules, toggleRule, setRates, showToast, may } = hq;
+  const edits = may("rates.edit");
   const [unitId, setUnit] = useState(units[0].id);
   const [month, setMonth] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
@@ -452,9 +542,9 @@ export function Rates() {
               <button
                 key={date}
                 type="button"
-                disabled={past || !!stay}
-                aria-pressed={picked.includes(date)}
-                className={`${stay ? `is-booked is-${stay.channel}` : ""} ${closed ? "is-closed" : ""} ${edited ? "is-edited" : ""}`}
+                disabled={past || !!stay || !edits}
+                aria-pressed={edits ? picked.includes(date) : undefined}
+                className={`${stay ? `is-booked is-${stay.channel}` : ""} ${closed ? "is-closed" : ""} ${edited ? "is-edited" : ""} ${!edits && !past ? "is-look" : ""}`}
                 aria-label={`${fullDay(date)}: ${stay ? (isSale(stay) ? "booked" : channels[stay.channel].label) : closed ? "closed" : `${aed(rate)}, ${min}-night minimum`}${edited ? ", changed by hand" : ""}`}
                 onClick={(event) => choose(date, event.shiftKey)}
                 onPointerEnter={(event) => event.buttons === 1 && choose(date, true)}
@@ -486,6 +576,7 @@ export function Rates() {
           })}
         </div>
         <div className="span-4 hq-stack">
+          {edits && (
           <Card
             title={
               picked.length
@@ -560,6 +651,7 @@ export function Rates() {
               </p>
             )}
           </Card>
+          )}
           <Card title="Rules">
             <ol className="rule-rows">
               {rules.map(({ id, name, detail, on }, index) => (
@@ -569,7 +661,13 @@ export function Rates() {
                     <strong>{name}</strong>
                     {detail}
                   </p>
-                  <Switch label={name} on={on} onChange={() => toggleRule(id)} />
+                  {may("rates.rules") ? (
+                    <Switch label={name} on={on} onChange={() => toggleRule(id)} />
+                  ) : (
+                    <Chip tone={on ? "success" : "neutral"} icon={on ? "check" : "close"}>
+                      {on ? "On" : "Off"}
+                    </Chip>
+                  )}
                 </li>
               ))}
             </ol>
@@ -585,7 +683,8 @@ export function Rates() {
 
 /* Channels */
 export function Channels() {
-  const { sync, retrySync, showToast } = useHq();
+  const { sync, retrySync, showToast, may } = useHq();
+  const syncs = may("channels.sync");
   const connected = ["airbnb", "booking", "direct"] as const;
   const failing = (channel: Channel) => sync.find((one) => one.channel === channel && !one.ok);
   return (
@@ -620,8 +719,8 @@ export function Channels() {
                 <p className="channel-error" role="alert">
                   {channels[channel].label} didn’t accept the last update ({failed.at.replace("Today ", "today at ")}).
                   {channel === "booking"
-                    ? " Studio 610 isn’t linked to a Booking.com room. Link it, then retry."
-                    : ` ${failed.detail ?? ""} Retry, and if it fails again, check the connection.`}
+                    ? ` Studio 610 isn’t linked to a Booking.com room.${syncs ? " Link it, then retry." : ""}`
+                    : ` ${failed.detail ?? ""}${syncs ? " Retry, and if it fails again, check the connection." : ""}`}
                 </p>
               )}
               <Facts
@@ -631,6 +730,7 @@ export function Channels() {
                   ["Units mapped", `${linked} of 8`],
                 ]}
               />
+              {syncs && (
               <div className="card-actions">
                 {failed && channel === "booking" ? (
                   <>
@@ -660,6 +760,7 @@ export function Channels() {
                   </Button>
                 )}
               </div>
+              )}
             </section>
           );
         })}
@@ -695,7 +796,12 @@ export function Channels() {
             key: "booking",
             label: "Booking.com room",
             cell: (unit) =>
-              unit.id === "610" ? (
+              unit.id === "610" && !syncs ? (
+                <span className="link-chip is-missing">
+                  <Icon name="alert" size={12} />
+                  Unmapped
+                </span>
+              ) : unit.id === "610" ? (
                 <button
                   type="button"
                   className="link-chip is-missing"
@@ -763,7 +869,7 @@ export function Channels() {
             key: "retry",
             label: "",
             cell: (one) =>
-              !one.ok && (
+              !one.ok && syncs && (
                 <Button variant="secondary" onClick={() => retrySync(one.id)}>
                   Retry
                 </Button>

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { appGaps, appSteps, firstName, flow, maskIban, type Application, type StepKey } from "../hq/flow";
 import { CheckLine, FileField, OwnerPill, SavedNote, StepRail } from "../hq/flowUi";
+import { lens } from "../hq/glass";
 import { Card, Choose, Input } from "../hq/ui";
 import { Button, Icon } from "../nest";
 import { Link, navigate } from "../router";
 import { useOwner } from "./context";
+import { greeting, Steps, Tonight } from "./parts";
+import { Evening, SiteBody } from "./Street";
 
 const nationalities = ["AE", "SA", "GB", "IN", "JO", "LB", "EG", "PK", "DE", "FR", "US", "SG", "Other"];
 const languages = ["English", "العربية Arabic", "हिन्दी Hindi", "Русский Russian", "Français French"];
@@ -37,7 +40,7 @@ export function WizardFrame({
   }, [progress.label]);
   return (
     <div className={`wizard ${aside ? "has-aside" : ""}`}>
-      <header className="wizard-top">
+      <header className="wizard-top glass" ref={lens}>
         <Link to="/owner" className="wizard-brand" aria-label="The Nest owner portal, home">
           <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" width="22" height="22">
             <path d="m20 2 18 18-18 18L2 20 20 2Z" />
@@ -418,101 +421,94 @@ export function StatusHome() {
   const { me, state } = useOwner();
   const gaps = appGaps(me.app);
   const done = appSteps.filter(([key]) => key !== "review" && !gaps[key].length).length;
+  const asked = me.status === "Info requested" ? me.request : undefined;
+  const ended = me.status === "Closed";
+  const closed = me.status === "Rejected" || ended;
   const message = (
     <Button variant="secondary" onClick={() => navigate("/owner/messages")}>
       <Icon name="chat" size={16} />
       Message the team
     </Button>
   );
-  const stages = [
-    ["Submitted", true],
-    ["In review", me.status !== "Applied"],
-    ["Decision", false],
-  ] as const;
+  // The application goes up like a home does, floor by floor.
+  const [say, now, floors] = !me.submitted
+    ? [`Your application is ${done} of 5 steps done. It takes about 10 minutes, and everything you type is saved.`, `${done} of 5 steps done`, 1 + done]
+    : asked
+      ? ["We need one more thing before we can approve your application.", "Waiting for you", 6]
+      : closed
+        ? [ended ? "This account is closed. We keep your statements and documents, so message us if you need one." : "We can’t accept this application.", "Closed", 0]
+        : me.status === "Applied"
+          ? ["We have your application. We usually reply within 1 to 2 working days, by email and WhatsApp.", "Sent, next in line", 5]
+          : ["Our team is checking your application. We usually reply within 1 to 2 working days, by email and WhatsApp.", "With our team now", 7];
   return (
-    <div className="hq-stack owner-status">
-      <h1>Hello, {firstName(me.name)}</h1>
-      {!me.submitted ? (
-        <section className="status-card tone-neutral">
+    <div className="home">
+      <Evening
+        className="is-quiet"
+        count={1}
+        words={
+          <>
+            <Tonight />
+            <h1>
+              {greeting()}, <strong>{firstName(me.name)}</strong>
+            </h1>
+            <p className="street-tonight">{say}</p>
+            {!me.submitted && (
+              <Button onClick={() => navigate(`/owner/apply/${appSteps.find(([key]) => key !== "review" && gaps[key].length)?.[0] ?? "review"}`)}>Continue application</Button>
+            )}
+            {asked && <Button onClick={() => navigate(`/owner/apply/${asked.step}`)}>Open that step</Button>}
+            {me.submitted && !asked && !closed && (
+              <Button variant="secondary" onClick={() => navigate("/owner/apply/review")}>
+                See what you sent
+              </Button>
+            )}
+          </>
+        }
+      >
+        {!closed && (
+          <li className="tower is-building">
+            <div className="site">
+              <SiteBody done={floors} />
+              <p className="tower-name">
+                <strong>Your application</strong>
+                <span>{now}</span>
+              </p>
+            </div>
+          </li>
+        )}
+      </Evening>
+      <div className="home-pair">
+        {(asked || closed) && (
+          <section className="home-part" aria-labelledby="ask-title">
+            <header>
+              <h2 id="ask-title">{asked ? "We need one more thing" : ended ? "About your account" : "About your application"}</h2>
+              <OwnerPill status={me.status} side="owner" />
+            </header>
+            <p className="ask">{asked ? asked.message : ended ? "Thank you for hosting with us. Your homes are off sale, and guests who already booked keep their stays." : me.decision?.message || "Thank you for applying."}</p>
+            {asked && <Steps rows={asked.items.map((label) => ({ label, to: `/owner/apply/${asked.step}` }))} />}
+            {closed && !ended && <p className="home-note">Reason: {me.decision?.reason ?? "Not given"}</p>}
+            <div className="ask-actions">{message}</div>
+          </section>
+        )}
+        {!closed && <section className="home-part" aria-labelledby="next-title">
           <header>
-            <OwnerPill status={me.status} submitted={false} side="owner" />
-            <h2>Finish your application</h2>
+            <h2 id="next-title">What happens next</h2>
+            {!asked && <OwnerPill status={me.status} submitted={me.submitted} side="owner" />}
           </header>
-          <p>
-            {done} of 5 steps done. It takes about 10 minutes, and everything you type is saved as you go.
-          </p>
-          <div className="status-bar" aria-hidden="true">
-            <i style={{ width: `${(done / 5) * 100}%` }} />
-          </div>
-          <Button onClick={() => navigate(`/owner/apply/${appSteps.find(([key]) => key !== "review" && gaps[key].length)?.[0] ?? "review"}`)}>
-            Continue application
-          </Button>
-        </section>
-      ) : me.status === "Info requested" && me.request ? (
-        <section className="status-card tone-warning">
-          <header>
-            <OwnerPill status={me.status} side="owner" />
-            <h2>We need one more thing</h2>
-          </header>
-          <p className="status-request">{me.request.message}</p>
-          <ul className="plain-list">
-            {me.request.items.map((item) => (
-              <li key={item}>
-                <Icon name="document" size={14} /> {item}
-              </li>
-            ))}
-          </ul>
-          <div className="status-actions">
-            <Button onClick={() => navigate(`/owner/apply/${me.request!.step}`)}>Open that step</Button>
-            {message}
-          </div>
-        </section>
-      ) : me.status === "Rejected" ? (
-        <section className="status-card tone-neutral">
-          <header>
-            <OwnerPill status={me.status} side="owner" />
-            <h2>We can’t accept this application</h2>
-          </header>
-          <p>{me.decision?.message || "Thank you for applying."}</p>
-          <p className="card-note">Reason: {me.decision?.reason ?? "Not given"}</p>
-          <div className="status-actions">{message}</div>
-        </section>
-      ) : (
-        <section className="status-card tone-info">
-          <header>
-            <OwnerPill status={me.status} side="owner" />
-            <h2>Application in review.</h2>
-          </header>
-          <p>We usually reply within 1–2 working days. We’ll tell you by email and WhatsApp.</p>
-          <ol className="status-timeline">
-            {stages.map(([label, on], index) => (
-              <li key={label} className={on ? "is-done" : index === stages.findIndex(([, x]) => !x) ? "is-now" : ""}>
-                <span aria-hidden="true">{on ? <Icon name="check" size={12} /> : index + 1}</span>
-                {label}
-                <span className="sr-only">{on ? ", done" : ", to come"}</span>
-              </li>
-            ))}
-          </ol>
-          <div className="status-actions">
-            {message}
-            <Button variant="ghost" onClick={() => navigate("/owner/apply/review")}>
-              See what you sent
-            </Button>
-          </div>
-        </section>
-      )}
-      <Card title="What happens next">
-        <ol className="next-steps">
-          <li>We check your ID, the agreement and the bank details.</li>
-          <li>Once you’re approved, you add your properties with photos and the DET permit.</li>
-          <li>We review each listing, then it goes live on the website, Airbnb and Booking.com.</li>
-        </ol>
-      </Card>
-      {state.messages.some((one) => one.ownerId === me.id) && (
-        <p className="card-note">
-          You have messages from the team. <Link to="/owner/messages">Open messages</Link>
-        </p>
-      )}
+          <Steps
+            rows={[
+              { label: "We check your ID, the agreement and the bank details." },
+              { label: "Once you’re approved, you add your homes with photos and the DET permit." },
+              { label: "We review each listing. Then it goes live on our website, Airbnb and Booking.com." },
+            ]}
+          />
+          {!asked && (
+            <div className="ask-actions">
+              {message}
+              {state.messages.some((one) => one.ownerId === me.id && one.from === "team" && !one.seen) && <p className="home-note">You have a new message.</p>}
+            </div>
+          )}
+        </section>}
+      </div>
     </div>
   );
 }

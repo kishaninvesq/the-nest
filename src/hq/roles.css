@@ -1,0 +1,1167 @@
+/*
+ * Roles & permissions. A role is a building at dusk, like the homes on an owner's street: a floor
+ * for each part of the menu and a window for each screen. A lit window is a screen the role can
+ * change things on, a dim one it can only look at, and a dark one is closed. Loaded last.
+ *
+ *   1 The building   2 The marks   3 The page   4 Side by side   5 History   6 The panel
+ *   7 Permissions   8 Choosing a role   9 Smaller screens
+ */
+
+/* ───────────────────────── 1. The building ───────────────────────── */
+.hq[data-theme="light"] {
+  --house-sky: linear-gradient(180deg, #34466c, #66699a 42%, #b98d92 74%, #eeb27a);
+  --house-sun: rgb(255 196 120 / 0.75);
+  --house-wall: linear-gradient(180deg, #2a2734, #332c37);
+  --house-side: #1c1a25;
+  --house-dark: #45414f;
+}
+.hq[data-theme="dark"] {
+  --house-sky: linear-gradient(180deg, #0f1428, #232749 42%, #55405c 74%, #a4684c);
+  --house-sun: rgb(222 138 84 / 0.6);
+  --house-wall: linear-gradient(180deg, #17151f, #1e1a24);
+  --house-side: #0b0a10;
+  --house-dark: #302c39;
+}
+.house {
+  position: relative;
+  display: grid;
+  flex: none;
+  align-items: end;
+  justify-items: center;
+  width: 116px;
+  height: 150px;
+  overflow: hidden;
+  border-radius: 14px;
+  background:
+    radial-gradient(54px 40px at 86% 82%, var(--house-sun), transparent),
+    var(--house-sky);
+}
+.house-body {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  width: 74px;
+  margin-inline-start: 6px;
+  padding: 9px 8px 12px;
+  background: var(--house-wall);
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.16),
+    inset -1.5px 0 0 rgb(255 188 122 / 0.42);
+}
+/* The side away from the sunset, and a step on the roof */
+.house-body::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 9px;
+  background: var(--house-side);
+  clip-path: polygon(0 7px, 100% 0, 100% 100%, 0 100%);
+}
+.house-body::after {
+  content: "";
+  position: absolute;
+  inset: auto 24% 100%;
+  height: 7px;
+  background: var(--house-side);
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.12);
+}
+.house-floor {
+  display: flex;
+  gap: 4px;
+}
+.lamp {
+  position: relative;
+  display: block;
+  flex: 1;
+  height: 13px;
+  border-radius: 1.5px;
+  background: var(--house-dark);
+}
+/* The lamp behind it. Halfway, the blind is half down. */
+.lamp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #ffe4b0, #ffc470);
+  opacity: 0;
+  clip-path: inset(0);
+  transition:
+    opacity 420ms ease,
+    clip-path 420ms ease;
+}
+.lamp.is-view::after {
+  background: #9c6b36;
+  opacity: 1;
+}
+.lamp.is-part::after {
+  opacity: 1;
+  clip-path: inset(48% 0 0);
+}
+.lamp.is-full::after {
+  opacity: 1;
+}
+.house .lamp.is-full {
+  box-shadow: 0 0 8px rgb(255 188 104 / 0.6);
+}
+.house.is-small {
+  width: 40px;
+  height: 46px;
+  border-radius: 10px;
+}
+.house.is-small .house-body {
+  gap: 2px;
+  width: 27px;
+  margin-inline-start: 2px;
+  padding: 4px 3.5px 4px;
+}
+.house.is-small .house-body::before {
+  width: 3px;
+}
+.house.is-small .house-body::after {
+  height: 3px;
+}
+.house.is-small .house-floor {
+  gap: 1.5px;
+}
+.house.is-small .lamp {
+  height: 4px;
+  border-radius: 0.5px;
+  box-shadow: none;
+}
+.house.is-door {
+  align-items: center;
+  color: #fff;
+}
+.house-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.house-key li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.house-key .mark {
+  --mark: 20px;
+}
+.house-key .lamp {
+  flex: none;
+  width: 11px;
+  height: 14px;
+  box-shadow: 0 0 0 2px var(--house-side);
+}
+
+/* ───────────────────────── 2. The marks ───────────────────────── */
+/* View, add, edit and delete, each with its own sign. Lit is yes. A lit delete is red: it can't be undone. */
+.mark {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--mark, 34px);
+  height: var(--mark, 34px);
+  border-radius: calc(var(--mark, 34px) * 0.32);
+  color: var(--t2);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+.mark input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+label.mark {
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+span.mark:not(.is-on) {
+  opacity: 0.3;
+}
+.mark.is-on {
+  background: var(--lit);
+  box-shadow: none;
+  color: var(--lit-ink);
+}
+.mark.is-on.is-delete {
+  background: #df8371;
+  color: #2a0a04;
+}
+.mark.is-some {
+  background: var(--g-on);
+  color: var(--gold-text);
+}
+.mark.is-some.is-delete {
+  background: var(--g-danger);
+  color: var(--bad);
+}
+.mark:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  label.mark:not(.is-on):hover {
+    background-color: var(--g-hover);
+    color: var(--t1);
+  }
+  label.mark.is-on:hover {
+    filter: brightness(1.08);
+  }
+}
+@media (forced-colors: active) {
+  .mark {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+  }
+  .mark.is-on {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* ───────────────────────── 3. The page ───────────────────────── */
+.hq .is-ask {
+  align-items: center;
+}
+.role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+}
+.hq .role-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 16px;
+  padding: 14px;
+  transition: translate 260ms ease;
+}
+.role-card .house {
+  width: 108px;
+  height: 138px;
+}
+.role-about {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-block-start: 2px;
+}
+.hq .role-card h2 {
+  padding-inline-end: 32px;
+  color: var(--t1);
+  font: 600 17px/23px var(--font-heading);
+}
+/* The whole card opens the role. */
+.role-card h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-card);
+}
+.role-card h2 a:focus-visible {
+  outline: 0;
+}
+.role-card h2 a:focus-visible::after {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.role-card p {
+  margin-block-start: 3px;
+  color: var(--t2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.hq .role-card .role-reach {
+  margin-block: auto 0;
+  padding-block-start: 8px;
+  color: var(--t3);
+  font-size: 12px;
+}
+/* Above the link that covers the card */
+.role-acts {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hq .role-acts .btn {
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.hq .role-acts .btn .icon {
+  color: var(--t3);
+}
+.hq .role-acts .is-delete:hover,
+.hq .role-acts .is-delete:hover .icon {
+  color: var(--bad);
+}
+.role-card .role-acts p {
+  display: flex;
+  grid-column: span 2;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--t3);
+  font-size: 12px;
+}
+.role-more {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+}
+.role-more .menu-panel {
+  inset-inline: auto 0;
+}
+/* An open menu lies over the next cards. */
+.role-card:has([aria-expanded="true"]) {
+  z-index: 3;
+}
+.faces {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-block-start: 6px;
+  color: var(--t1);
+  font-size: 13px;
+}
+.faces > span {
+  display: flex;
+}
+.faces > span > * + * {
+  margin-inline-start: -7px;
+}
+.faces.is-empty {
+  color: var(--t3);
+}
+.role-card.is-super {
+  background: linear-gradient(var(--gold-soft) 0 0), var(--g-card);
+}
+.role-card.is-super .role-reach {
+  color: var(--gold-text);
+}
+.role-card.is-new {
+  display: flex;
+  padding: 0;
+}
+.role-card.is-new > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-height: 120px;
+  padding: 14px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-card);
+  color: var(--t2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.role-card.is-new strong {
+  display: block;
+  color: var(--t1);
+  font: 600 17px/23px var(--font-heading);
+}
+.new-plot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: 108px;
+  border-radius: 14px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+  color: var(--t3);
+}
+@media (hover: hover) {
+  .role-card:hover {
+    translate: 0 -2px;
+  }
+  .role-card.is-new > a:hover {
+    border-color: var(--gold);
+    color: var(--t1);
+  }
+  .role-card.is-new > a:hover .new-plot {
+    color: var(--gold-text);
+  }
+}
+
+/* ───────────────────────── 4. Side by side ───────────────────────── */
+/* The same marks, small. The ones that are off keep quiet, so what a role has stands out. */
+/* Inside the rim of the card, so its light runs all the way round */
+.compare .table-wrap {
+  margin: 1px;
+  border-radius: calc(var(--r-card) - 1px);
+}
+.compare table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.compare :is(th, td) {
+  height: 42px;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+.compare tbody:last-child tr:last-child > * {
+  border: 0;
+}
+.compare thead th {
+  height: 48px;
+  color: var(--t1);
+  font-weight: 600;
+}
+.compare thead a:hover {
+  color: var(--gold-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.compare tbody th {
+  color: var(--t1);
+  font-weight: 500;
+}
+/* The screens stay in view while the roles move under them. */
+.compare tr > th:first-child:not([colspan]),
+.compare-floor span {
+  position: sticky;
+  inset-inline-start: 0;
+}
+.compare tr > th:first-child:not([colspan]) {
+  z-index: 1;
+  min-width: 168px;
+  padding-inline-start: 20px;
+  background: var(--compare-edge);
+}
+.hq[data-theme="light"] {
+  --compare-edge: #fdfcfa;
+}
+.hq[data-theme="dark"] {
+  --compare-edge: #1c1a19;
+}
+.compare .compare-floor th {
+  height: 34px;
+  padding: 12px 20px 4px;
+  color: var(--t3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.compare-floor span {
+  inset-inline-start: 20px;
+}
+.compare tbody tr:not(.compare-floor):hover > * {
+  background: var(--g-hover);
+}
+.compare tbody tr:not(.compare-floor):hover > th:first-child {
+  background: linear-gradient(var(--g-hover) 0 0), var(--compare-edge);
+}
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.compare .mark {
+  --mark: 24px;
+}
+.compare .mark .icon {
+  width: 14px;
+  height: 14px;
+}
+.marks > span {
+  display: grid;
+  width: 24px;
+}
+.marks > small {
+  margin-inline-start: 3px;
+  color: var(--gold-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.compare label.mark:not(.is-on, :hover) {
+  background: none;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--t3) 62%, transparent);
+}
+.compare-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: inherit;
+  text-align: start;
+}
+.compare-more .icon {
+  color: var(--t3);
+  transition: rotate 200ms ease;
+}
+.compare-more[aria-expanded="true"] .icon {
+  rotate: 180deg;
+}
+.compare-more:hover {
+  color: var(--gold-text);
+}
+.compare .is-extra > * {
+  height: 34px;
+  background: var(--g-channel);
+}
+.compare .is-extra > th:first-child {
+  padding-inline-start: 34px;
+  background: linear-gradient(var(--g-channel) 0 0), var(--compare-edge);
+  color: var(--t2);
+  font-weight: 400;
+}
+.compare-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--t3);
+}
+
+/* ───────────────────────── 5. History ───────────────────────── */
+.hq .role-history {
+  padding-block: 6px;
+}
+.change-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding-block: 14px;
+  border-block-end: 1px solid var(--line);
+}
+.change-list li:last-child {
+  border: 0;
+}
+.change-list li > div {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+}
+.change-list p {
+  color: var(--t2);
+  line-height: 20px;
+}
+.change-list strong {
+  color: var(--t1);
+  font-weight: 600;
+}
+.change-list time {
+  padding-block-start: 5px;
+  color: var(--t3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gains li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.gains .is-added {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.gains .is-removed {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+/* ───────────────────────── 6. The panel ───────────────────────── */
+.is-role .drawer-body {
+  scroll-padding-block-start: 12px;
+}
+.lobby {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.lobby .house {
+  width: 104px;
+  height: 118px;
+}
+.lobby .house-body {
+  gap: 4px;
+  width: 68px;
+  padding: 7px 7px 9px;
+}
+.lobby .lamp {
+  height: 11px;
+}
+.lobby > div {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.lobby p {
+  color: var(--t2);
+  font-size: 13px;
+}
+.lobby p strong {
+  color: var(--t1);
+}
+/* The board in the lobby */
+.lobby ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(166px, 1fr));
+  gap: 0 20px;
+}
+.lobby li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  border-block-end: 1px solid var(--line);
+  color: var(--t2);
+  font-size: 12.5px;
+  text-align: start;
+  white-space: nowrap;
+}
+.lobby li button:hover {
+  border-color: var(--gold);
+  color: var(--t1);
+}
+.lobby li button span {
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.role-dirty {
+  color: var(--t2);
+  font-size: 13px;
+}
+.role-dirty strong {
+  color: var(--t1);
+}
+.role-people .btn {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: 13px;
+}
+.role-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.role-add .menu-panel {
+  inset-inline: 0 auto;
+}
+.is-role .role-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 0 32px;
+}
+.hq .role-people.card {
+  padding: 6px 18px;
+}
+.role-pair {
+  display: grid;
+  gap: 16px;
+}
+@container main (min-width: 800px) {
+  .role-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+/* Name and purpose share a line where there is room, and the purpose grows with its words. */
+.hq .is-role .panel-form textarea {
+  min-height: 0;
+  resize: none;
+  field-sizing: content;
+}
+@container panel (min-width: 600px) and (max-width: 919px) {
+  .is-role .panel-form {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+  .is-role .panel-form > .inline-note {
+    grid-column: 1 / -1;
+  }
+}
+/* Beside the permissions there is room for a proper building, with its board below it. */
+@container panel (min-width: 920px) {
+  .lobby {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .lobby .house {
+    width: 100%;
+    height: clamp(116px, 27cqh, 168px);
+    border-radius: 20px;
+    background:
+      radial-gradient(130px 80px at 88% 84%, var(--house-sun), transparent),
+      var(--house-sky);
+  }
+  .lobby .house-body {
+    gap: 5px;
+    width: 96px;
+    padding: 10px 10px 13px;
+  }
+  .lobby .house-body::before {
+    width: 12px;
+  }
+  .lobby .lamp {
+    height: 15px;
+  }
+  .lobby ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lobby li button {
+    min-height: 32px;
+  }
+  /* With the fields of a form under the building, the board would push them out of view. */
+  .split-side:has(.panel-form) .lobby ul {
+    display: none;
+  }
+}
+
+/* ───────────────────────── 7. Permissions ───────────────────────── */
+.permissions,
+.rights-floors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.hq .rights-floors > .card {
+  padding: 0;
+}
+/* Side by side as soon as two tables fit. Each keeps its rows together. */
+@container main (min-width: 840px) {
+  .rights-floors {
+    display: block;
+    columns: 2;
+    column-gap: 16px;
+  }
+  .hq .rights-floors > .card {
+    margin-block-end: 16px;
+    break-inside: avoid;
+  }
+}
+
+/* A whole column at once */
+.rights-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+}
+.rights-all > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+}
+.rights-all > strong {
+  padding-inline-start: 6px;
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rights-all small {
+  display: block;
+  color: var(--t3);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.hq .rights-all label.mark:not(.is-on) {
+  background-color: var(--g-pane);
+}
+.rights-all > .menu-wrap {
+  margin-inline-start: auto;
+}
+.rights-all .menu-panel {
+  inset-inline: auto 0;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+/* One part of the menu, with its screens */
+.rights {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rights :is(th, td) {
+  padding: 0;
+  font-weight: 400;
+  text-align: start;
+  vertical-align: middle;
+}
+.rights thead th {
+  height: 40px;
+  color: var(--t3);
+  font-size: 11.5px;
+}
+.rights thead th:first-child {
+  padding-inline-start: 16px;
+}
+.rights :is(thead th:not(:first-child), tbody tr:not(.is-extra) td:not([colspan])) {
+  width: 46px;
+  text-align: center;
+}
+.rights tr > :last-child {
+  padding-inline-end: 10px;
+}
+.rights tr:not(.is-extra) > td:last-child:not([colspan]),
+.rights thead th:last-child {
+  width: 56px;
+}
+.hq .rights-floors h3 {
+  margin: 0;
+  color: var(--t2);
+  font: 600 13px/20px var(--font-body);
+  outline: 0;
+  scroll-margin-block-start: 14px;
+}
+.rights tbody tr:not(.is-extra) > * {
+  height: 56px;
+  border-block-start: 1px solid var(--line);
+}
+.rights tbody th {
+  padding: 6px 10px 6px 16px;
+}
+.screen-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.screen-name .cell-two {
+  flex: 1;
+  min-width: 0;
+}
+.screen-name .cell-two > :first-child {
+  color: var(--t1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: normal;
+}
+.screen-name .cell-two > :last-child {
+  color: var(--t3);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: normal;
+}
+.is-closed .screen-name .cell-two > :first-child {
+  color: var(--t2);
+}
+/* While a mark is pointed at, the line under the name says what it stands for. */
+.is-asked .screen-name .cell-two > :last-child {
+  color: var(--gold-text);
+}
+/* The same light as its window in the building */
+.permission-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--g-channel);
+  box-shadow: var(--g-sunk);
+  color: var(--t3);
+}
+.permission-icon:is(.is-view, .is-part, .is-full) {
+  background: var(--gold-soft);
+  box-shadow: none;
+  color: var(--gold-text);
+}
+.rights .rights-locked {
+  color: var(--t3);
+  font-size: 12px;
+  text-align: end;
+  white-space: nowrap;
+}
+.rights tr > .rights-locked:last-child {
+  padding-inline-end: 16px;
+}
+.rights .is-extra ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 6px 12px 62px;
+}
+.extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 12px 4px 9px;
+  border-radius: 999px;
+  background: var(--g-channel);
+  color: var(--t2);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.extra.is-on {
+  background: var(--gold-soft);
+  color: var(--t1);
+}
+.extra .icon {
+  color: var(--gold-text);
+}
+label.extra {
+  cursor: pointer;
+}
+label.extra:hover {
+  background: var(--g-hover);
+  color: var(--t1);
+}
+.extra:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.hq .extra input {
+  width: 15px;
+  height: 15px;
+  outline: 0;
+}
+.rights-floors h3:not(th > h3) {
+  padding: 12px 16px 8px;
+}
+.rights-secrets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border-block-start: 1px solid var(--line);
+}
+.permission-hint {
+  display: flex;
+  flex-basis: 100%;
+  gap: 8px;
+  padding-inline-start: 46px;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 18px;
+}
+.permission-hint .icon {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+/* ───────────────────────── 8. Choosing a role ───────────────────────── */
+.role-choice,
+.owner-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr));
+  gap: 8px;
+  border: 0;
+  padding: 0;
+}
+.owner-choice {
+  grid-template-columns: minmax(0, 1fr);
+}
+.role-choice legend {
+  width: 100%;
+}
+.role-choice .inline-note {
+  grid-column: 1 / -1;
+}
+.role-choice .choice,
+.owner-choice .choice,
+.view-as-list .choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px 9px 9px;
+  text-align: start;
+}
+.role-choice .choice > span:not(.house),
+.view-as-list .choice > span:not(.house) {
+  flex: 1;
+  min-width: 0;
+}
+.role-choice strong,
+.view-as-list strong {
+  display: block;
+  color: var(--t1);
+  font-weight: 600;
+  line-height: 20px;
+}
+.role-choice small,
+.view-as-list small {
+  display: block;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 16px;
+}
+.view-as-list {
+  display: grid;
+  gap: 8px;
+}
+.view-as-list .choice > .icon {
+  color: var(--t3);
+}
+.invite-who {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.invite-who .photo-circle {
+  flex: none;
+}
+.invite-who .form-grid {
+  flex: 1;
+}
+.look-only {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.hq .look-note {
+  margin-block-end: 16px;
+}
+/* What a role can read but not open or change looks normal. It just doesn't react. */
+.hq .hq-link:disabled {
+  color: inherit;
+  text-decoration: none;
+}
+.hq .switch:disabled {
+  opacity: 0.6;
+}
+.hq .rate-grid .is-look:disabled {
+  opacity: 1;
+}
+
+/* ───────────────────────── 9. Smaller screens ───────────────────────── */
+@media (max-width: 899px) {
+  .hq .role-acts .btn {
+    min-height: 44px;
+  }
+  .lobby li button {
+    min-height: 36px;
+  }
+  .extra {
+    min-height: 36px;
+  }
+}
+@media (max-width: 599px) {
+  .house-key {
+    gap: 4px 12px;
+  }
+  .lobby {
+    gap: 14px;
+  }
+  .lobby .house {
+    width: 72px;
+    height: 84px;
+  }
+  .lobby .house-body {
+    gap: 3px;
+    width: 48px;
+    padding: 5px 5px 6px;
+  }
+  .lobby .house-body::before {
+    width: 6px;
+  }
+  .lobby .house-floor {
+    gap: 3px;
+  }
+  .lobby .lamp {
+    height: 7px;
+  }
+  .lobby ul {
+    display: none;
+  }
+  .rights-all {
+    gap: 10px;
+  }
+  .rights-all > strong {
+    flex: 1 0 100%;
+  }
+  .rights-all > span {
+    flex: 1 1 calc(50% - 5px);
+  }
+  .rights-all > .menu-wrap {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  .rights-all .chip-button {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+  }
+  /* The signs already say which column is which, so the names get the room. */
+  .rights .permission-icon {
+    display: none;
+  }
+  .rights thead th:first-child,
+  .rights tbody th {
+    padding-inline-start: 14px;
+  }
+  .rights tbody tr:not(.is-extra) > * {
+    height: 68px;
+  }
+  .rights :is(thead th:not(:first-child), tbody tr:not(.is-extra) td:not([colspan])) {
+    width: 42px;
+  }
+  .rights .is-extra ul {
+    padding-inline-start: 14px;
+  }
+  /* Two by two, with what you came for at the end. */
+  .is-role .inspector-foot {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .is-role .inspector-foot .foot-actions {
+    display: contents;
+  }
+  .is-role .inspector-foot > p {
+    grid-column: 1 / -1;
+  }
+  .invite-who {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .invite-who .form-grid {
+    width: 100%;
+  }
+  .change-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .change-list time {
+    grid-column: 2;
+    padding: 0;
+  }
+}

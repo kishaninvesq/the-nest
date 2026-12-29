@@ -1,264 +1,189 @@
 /*
- * Settings, for Nest HQ and the owner portal: an overview of sections, then a section with
- * the others in a menu beside it. Rows put what a setting is on the left and the control on
- * the right; Cancel and Save sit at the foot.
+ * Settings and notifications, for Nest HQ and the owner portal. Both are side panels made of
+ * cards that unfold: a heading with an icon, then the fields. Save shows once something changes.
+ * Widened, all the cards are open on one page (the end of this file).
  */
-
-/* Overview */
-.prefs-home {
+.inspector.is-prefs:not(.is-full) {
+  width: min(560px, calc(100vw - 24px));
+}
+.prefs-split,
+.hq .prefs-split > .split-main,
+.notify-board {
   display: grid;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 20px;
 }
-.prefs-home-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 12px 12px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--s1);
+.hq .prefs-split > .split-main > *,
+.hq .prefs-split .prefs-search {
+  margin: 0;
 }
-.prefs-home-bar p {
-  color: var(--t2);
+/* How they reach you follows the topics as if it were one more. */
+.notify-ways {
+  margin-block-start: -10px;
 }
-.layout-toggle {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+.hq .is-prefs .prefs-search,
+.hq .is-prefs .prefs-search input {
+  width: 100%;
+  max-width: none;
 }
-.layout-toggle > span {
-  margin-inline-end: 6px;
-  color: var(--t3);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.layout-toggle .icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  color: var(--t3);
-}
-.layout-toggle .icon-btn[aria-pressed="true"] {
-  background: var(--s3);
-  color: var(--gold-text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+.hq .is-prefs .prefs-search .icon {
+  inset-block-start: calc(50% - 8px);
 }
 .prefs-group {
   display: grid;
-  gap: 12px;
-}
-/* .hq in front: HQ’s own heading styles load after this file. */
-.hq .prefs-group > h2,
-.hq .prefs-nav h2 {
-  color: var(--t3);
-  font: 600 11px/1 var(--font-body);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.hq .prefs-group > h2 {
-  padding-block-end: 10px;
-  border-block-end: 1px solid var(--line);
-}
-.prefs-links.is-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-}
-.prefs-links.is-list {
-  display: grid;
   gap: 10px;
 }
-.prefs-link {
-  display: grid;
-  height: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--s1);
-  color: var(--t1);
+.prefs-group-name {
+  color: var(--t3);
+  font: 600 11px/1.4 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* One card */
+.pref-card {
+  min-width: 0;
+  scroll-margin-block: 12px;
   transition:
     border-color var(--t-hover),
-    transform var(--t-hover),
     box-shadow var(--t-hover);
 }
-.prefs-link:hover {
+.pref-card:hover {
   border-color: var(--line-strong);
-  box-shadow: var(--shadow-lg);
 }
-.prefs-links.is-grid .prefs-link {
-  align-content: start;
-  gap: 14px;
-  padding: 20px;
+.pref-card.is-open {
+  border-color: var(--line-strong);
+  box-shadow: 0 8px 24px -16px rgb(0 0 0 / 0.35);
 }
-.prefs-links.is-grid .prefs-link:hover {
-  transform: translateY(-1px);
+.hq .pref-card > h3 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
-.prefs-links.is-grid .prefs-link > .icon:last-child {
-  display: none;
+.pref-card:focus {
+  outline: none;
 }
-.prefs-links.is-list .prefs-link {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  min-height: 72px;
-  padding: 12px 20px 12px 14px;
+.pref-card:focus-visible {
+  outline: 2px solid var(--border-focus, var(--gold));
+  outline-offset: 2px;
 }
-.prefs-links.is-list .prefs-link > .icon:last-child {
-  color: var(--t3);
-}
-.prefs-link-text {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.prefs-link-text strong {
+.pref-card h3 > :is(button, .pref-card-head) {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font: 600 15px/1.3 var(--font-heading);
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 13px;
+  color: var(--t1);
+  text-align: start;
 }
-.prefs-link-text small {
+.pref-card h3 > button:focus-visible {
+  outline: 2px solid var(--border-focus, var(--gold));
+  outline-offset: -2px;
+}
+.pref-card h3 > button > .icon {
+  flex: none;
   color: var(--t3);
-  font-size: 13px;
-  line-height: 1.45;
+  transition: transform var(--t-panel) var(--ease-out);
 }
-.prefs-tile {
+.pref-card.is-open h3 > button > .icon-chevron {
+  transform: rotate(180deg);
+}
+.pref-card-icon {
   display: grid;
   flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--tone-bg, var(--s2));
-  color: var(--tone, var(--t2));
+  color: var(--t1);
+  transition:
+    background-color var(--t-hover),
+    color var(--t-hover);
 }
-
-/* A section */
-.prefs {
+.is-open .pref-card-icon {
+  background: var(--gold-soft);
+  color: var(--gold-text);
+}
+.pref-card-text {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  align-items: start;
-  gap: 32px;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
 }
-.prefs.is-single {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+.pref-card-text strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 15px/1.35 var(--font-heading);
 }
-.prefs-nav {
-  position: sticky;
-  inset-block-start: 0;
+.pref-card-text small {
+  color: var(--t2);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.pref-card-meta {
+  flex: none;
+  max-width: 130px;
+  overflow: hidden;
+  color: var(--t3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pref-card-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 240ms var(--ease-out),
+    visibility 0s 240ms;
+}
+.is-open > .pref-card-fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+.pref-card-fold > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.pref-card-body {
   display: grid;
   gap: 20px;
-  padding-block: 4px 24px;
-  border-inline-end: 1px solid var(--line);
-  padding-inline-end: 16px;
-}
-.prefs-nav > div {
-  display: grid;
-  gap: 8px;
-}
-.prefs-nav ul {
-  display: grid;
-  gap: 2px;
-}
-.prefs-nav a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding-inline: 12px 10px;
-  border-radius: 8px;
-  color: var(--t2);
-  font-size: 14px;
-  font-weight: 500;
-}
-.prefs-nav a:hover {
-  background: var(--s2);
-  color: var(--t1);
-}
-.prefs-nav a[aria-current="page"] {
-  background: var(--gold-soft);
-  color: var(--t1);
-  box-shadow: inset 3px 0 0 var(--gold);
-}
-.prefs-nav a[aria-current="page"] .icon {
-  color: var(--gold-text);
-}
-.prefs-nav a .count {
-  margin-inline-start: auto;
-}
-.prefs-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  justify-self: start;
-  min-height: 44px;
-  color: var(--gold-text);
-  font-weight: 600;
-}
-.prefs-main {
-  display: grid;
   min-width: 0;
-  padding: 4px 28px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--s1);
-  animation: prefs-in var(--t-panel) var(--ease-out) both;
+  padding: 6px 16px 18px;
 }
-@keyframes prefs-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+.pref-card-body .hq-field + .hq-field {
+  margin: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .prefs-main {
-    animation: none;
-  }
+/* For a role that can only look, the settings stay in the same grid. */
+.pref-card-body > .look-only {
+  display: contents;
 }
-.prefs-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-block: 20px;
-  border-block-end: 1px solid var(--line);
+.hq .pref-card-body > .look-note {
+  margin: 0;
 }
-.hq .prefs-head h2 {
-  color: var(--t1);
-  font: 600 20px/1.25 var(--font-heading);
-}
-.prefs-head p {
-  margin-block-start: 2px;
-  color: var(--t3);
-  font-size: 13px;
-}
-.hq .pref-title {
-  padding-block: 24px 4px;
-  color: var(--t3);
-  font: 600 11px/1 var(--font-body);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
+
+/* One setting inside a card */
 .pref-row {
   display: grid;
-  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
-  gap: 12px 32px;
-  padding-block: 22px;
-  border-block-end: 1px solid var(--line);
+  gap: 10px;
+  min-width: 0;
 }
-.pref-row.is-wide {
-  grid-template-columns: minmax(0, 1fr);
+.pref-row + .pref-row {
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--line);
 }
 .pref-label {
   display: grid;
   align-content: start;
-  gap: 4px;
+  gap: 2px;
 }
 .pref-label strong {
   display: flex;
@@ -272,75 +197,184 @@
 .pref-label p {
   color: var(--t3);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .pref-control {
   display: grid;
   align-content: start;
   justify-items: start;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
-.pref-control > .hq-field,
-.pref-control > .form-grid,
-.pref-control > .table-wrap,
-.pref-control > .toolbar,
-.pref-control > .hq-table-wrap,
-.pref-control > ul,
-.pref-control > dl,
-.pref-control > .inline-note {
+.pref-control > :is(.hq-field, .form-grid, .table-wrap, .toolbar, .hq-table-wrap, .switch-label, .licence-row, ul, dl, .inline-note),
+.pref-control > div:not([class*="btn"]) {
   justify-self: stretch;
+  min-width: 0;
 }
-.pref-control > .hq-field {
-  max-width: 420px;
-}
-.pref-control .hq-field + .hq-field {
+.pref-card-body .form-grid {
   margin: 0;
 }
-.pref-control .form-grid {
-  gap: 14px;
-  max-width: 640px;
+/* A single field is already named by its setting, so its own label is for screen readers. */
+.pref-control > .hq-field:only-child > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.pref-control .switch-label {
+/* The words on the left, the switch on the right. */
+.is-prefs .switch-label {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  min-height: 36px;
   color: var(--t1);
 }
+#notify-quiet .switch-label {
+  flex-direction: row;
+}
+.hq .pref-title {
+  margin: 0;
+  padding-block-start: 4px;
+  color: var(--t3);
+  font: 600 11px/1.4 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pref-row + .pref-title {
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--line);
+}
+.is-prefs .licence-row {
+  flex-wrap: wrap;
+}
 .prefs-foot {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-inline: -28px;
-  padding: 14px 28px;
+  margin: 0 -16px -18px;
+  padding: 12px 16px;
   border-block-start: 1px solid var(--line);
-  border-radius: 0 0 var(--r-card) var(--r-card);
-  background: var(--s1);
+  border-radius: 0 0 13px 13px;
+  background: var(--s2);
+  animation: prefs-in var(--t-panel) var(--ease-out) both;
 }
 .prefs-foot p {
-  flex: 1;
-  color: var(--t3);
-  font-size: 13px;
-}
-.prefs-foot.is-dirty {
-  box-shadow: 0 -12px 24px -16px rgb(0 0 0 / 0.35);
-}
-.prefs-foot.is-dirty p {
+  flex: 1 1 140px;
   color: var(--t1);
+  font-size: 13px;
   font-weight: 500;
 }
-.prefs-main > .pref-row:last-child,
-.prefs-main > .card-note:last-child {
-  border: 0;
-  margin-block-end: 20px;
+@keyframes prefs-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
-.prefs-main > .card-note {
-  padding-block: 16px;
+
+/* Notifications */
+.notify-pause {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block-end: 18px;
+  border-block-end: 1px solid var(--line);
+}
+.notify-pause strong {
+  color: var(--t1);
+  font: 600 16px/1.4 var(--font-heading);
+}
+.notify-pause p,
+.notify-hint {
+  color: var(--t3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pref-card-body > .hq-field + .notify-hint {
+  margin-block-start: -12px;
+}
+.is-paused .pref-card-icon,
+.is-paused .pref-card-meta {
+  opacity: 0.5;
+}
+.notify-list {
+  display: grid;
+  min-width: 0;
+  margin: 0 -10px;
+  padding: 0;
+  border: 0;
+}
+.notify-list legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0 10px 6px;
+  color: var(--t1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.notify-list legend span {
+  color: var(--gold-text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.notify-list label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--t1);
+  font-size: 14px;
+  cursor: pointer;
+}
+.notify-list label:hover {
+  background: var(--s2);
+}
+.notify-list label.is-fixed {
+  color: var(--t3);
+  cursor: default;
+}
+.notify-list label > span {
+  flex: 1;
+  min-width: 0;
+}
+.notify-list label small {
+  display: block;
+  overflow: hidden;
+  color: var(--t3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.notify-list label .icon {
+  flex: none;
+  color: var(--t2);
+  fill: none;
+}
+.hq .notify-list input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pref-card-fold,
+  .is-open > .pref-card-fold,
+  .pref-card h3 > button > .icon {
+    transition: none;
+  }
+  .prefs-foot {
+    animation: none;
+  }
 }
 
 /* Pictures of a look: theme and table rows */
@@ -580,12 +614,6 @@
 .access-list .can-view > span:last-child {
   color: var(--info);
 }
-.photo-pick {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding-block: 4px 8px;
-}
 .photo-circle {
   display: grid;
   place-items: center;
@@ -624,50 +652,27 @@
   min-width: 0;
   border: 0 !important;
   background: transparent !important;
-  box-shadow: none !important;
 }
-.hq .affix-field > span {
+.hq .affix-field > span:first-child {
+  padding-inline: 12px 0;
+}
+.hq .affix-field > span:not(:first-child) {
   padding-inline: 4px 12px;
   color: var(--t3);
   font-size: 13px;
   white-space: nowrap;
 }
 
-@media (max-width: 1279px) {
-  .prefs {
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 24px;
+@media (max-width: 899px), (pointer: coarse) {
+  .notify-list label {
+    min-height: 48px;
   }
-}
-@media (max-width: 899px) {
-  .prefs-main {
-    padding-inline: 20px;
-  }
-  .prefs-foot {
-    margin-inline: -20px;
-    padding-inline: 20px;
-  }
-}
-@media (max-width: 760px) {
-  .pref-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+  .hq .notify-list input {
+    width: 22px;
+    height: 22px;
   }
 }
 @media (max-width: 599px) {
-  .prefs-main {
-    padding-inline: 16px;
-    border-radius: 14px;
-  }
-  /* A sticky bar would sit over the form above the tab bar, so it ends the section instead. */
-  .prefs-foot {
-    position: static;
-    margin-inline: -16px;
-    padding: 12px 16px;
-  }
-  .prefs-foot.is-dirty {
-    box-shadow: none;
-  }
   .prefs-foot p {
     flex-basis: 100%;
   }
@@ -678,15 +683,170 @@
     gap: 10px;
   }
   .look-picture {
-    width: calc((100vw - 96px) / 2);
+    width: calc((100vw - 84px) / 2);
     max-width: 150px;
   }
-  .prefs-links.is-list .prefs-link {
-    min-height: 64px;
-    padding-inline: 12px 14px;
+}
+
+/*
+ * Widened: a list of the sections stays on the left, and beside it every one is open on a single
+ * page. The settings in a section stand two by two, each on its own tile.
+ */
+@container panel (min-width: 920px) {
+  .prefs-split {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 28px;
   }
-  .prefs-tile {
-    width: 40px;
-    height: 40px;
+  .hq .prefs-split > .split-side {
+    max-height: 100cqh;
+    gap: 12px;
+  }
+  .hq .prefs-split > .split-main {
+    gap: 16px;
+  }
+  .prefs-nav {
+    display: grid;
+    min-height: 0;
+    padding: 4px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    border-radius: 21px;
+    background: var(--g-channel);
+    box-shadow: var(--g-sunk);
+  }
+  .prefs-nav > button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding-inline: 12px;
+    border-radius: 17px;
+    color: var(--t2);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+    transition:
+      background-color var(--t-hover),
+      color var(--t-hover);
+  }
+  .prefs-nav > button:hover {
+    color: var(--t1);
+  }
+  .prefs-nav > button > span:not(.count) {
+    flex: 1;
+  }
+  .prefs-nav > button > .icon {
+    flex: none;
+    color: var(--t3);
+  }
+  .prefs-nav > button[aria-current] {
+    background: var(--g-fill);
+    box-shadow: inset 0 0 0 1px var(--g-rule);
+    color: var(--t1);
+    font-weight: 600;
+  }
+  .prefs-nav > button[aria-current] > .icon:first-child {
+    color: var(--gold-text);
+  }
+  .prefs-group {
+    gap: 16px;
+  }
+  .prefs-group-name {
+    display: none;
+  }
+  .pref-card {
+    scroll-margin-block: 20px;
+  }
+  .pref-card .pref-card-fold {
+    display: block;
+    visibility: visible;
+    transition: none;
+  }
+  .pref-card .pref-card-fold > div {
+    overflow: visible;
+  }
+
+  /* Notifications: what about, all at once, and on the left how it reaches you */
+  .notify-board {
+    grid-template: "pause topics" auto "ways topics" 1fr / 300px minmax(0, 1fr);
+    gap: 16px 28px;
+  }
+  .notify-pause {
+    grid-area: pause;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--g-card);
+    box-shadow:
+      0 0 0 0.5px var(--g-edge),
+      var(--g-rest);
+  }
+  .notify-topics {
+    grid-area: topics;
+    grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  }
+  .notify-ways {
+    grid-area: ways;
+    align-content: start;
+    margin: 0;
+  }
+  .hq .notify-ways .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container main (min-width: 800px) {
+  .pref-card-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 4px 16px 16px;
+  }
+  .pref-card-body > *,
+  .pref-card-body > .look-only > * {
+    grid-column: 1 / -1;
+  }
+  .pref-card-body .pref-row {
+    grid-column: auto;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .pref-card-body .pref-row:is(.is-wide, .is-alone) {
+    grid-column: 1 / -1;
+  }
+  /* On its own it has the width for the words on the left and the control on the right. */
+  .pref-card-body .pref-row.is-alone {
+    grid-row: auto;
+    grid-template-rows: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    column-gap: 44px;
+  }
+  /* The messages to guests: one beside the other, to compare them */
+  .pref-card-body:has(.template-input) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .look-choice {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 150px));
+    justify-self: stretch;
+  }
+  .look-picture {
+    width: 100%;
+  }
+  .hq .pref-card-body .pref-title {
+    padding-block-start: 8px;
+    border: 0;
+  }
+  .prefs-foot {
+    margin: 4px -16px -16px;
+    border-radius: 0 0 17px 17px;
+  }
+  .confirm-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 44px;
   }
 }

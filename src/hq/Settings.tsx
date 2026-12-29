@@ -1,99 +1,79 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, Icon } from "../nest";
 import { navigate } from "../router";
 import { messages, tags } from "../templates";
-import { percent, plural, roles, team, terms, toConfirm, type LogEntry, type Role } from "./data";
+import { percent, terms, toConfirm, type LogEntry } from "./data";
 import {
   AppearanceSection,
   PrefFoot,
   PrefRow,
   PrefTitle,
-  SettingsFrame,
-  SettingsHome,
+  NotifyPanel,
+  SettingsPanel,
   useDraft,
   type PrefSection,
 } from "./prefs";
-import { access, useHq } from "./store";
-import { Avatar, Chip, Choose, DataTable, FormPanel, Input, Switch, Tabs } from "./ui";
+import { hqTopics, notifyFrom, type Notify } from "./notify";
+import { SUPER } from "./access";
+import { useHq } from "./store";
+import { Avatar, Chip, Choose, DataTable, Input, LookOnly, Switch } from "./ui";
 
 /*
  * Nest HQ settings: the whole business. The owner portal has its own settings with the
  * owner’s fields (src/owner/OwnerSettings.tsx), on the same parts.
  */
 const sections: PrefSection[] = [
-  { group: "Workspace", key: "company", label: "Company", icon: "building", tone: "gold", note: "Legal name, licence, address and how guests reach you." },
-  { group: "Workspace", key: "branding", label: "Branding", icon: "sparkle", tone: "info", note: "The logo and colours on emails, statements and the website." },
-  { group: "Workspace", key: "fees", label: "Fees & policies", icon: "tag", tone: "success", note: "Cleaning, deposit, management fee and cancellation." },
-  { group: "People & access", key: "team", label: "Team & roles", icon: "users", tone: "info", note: "Who works here, and what each role can open." },
-  { group: "People & access", key: "security", label: "Login security", icon: "lock", tone: "warning", note: "2-step sign-in, sign-out time and how long IDs are kept." },
-  { group: "People & access", key: "audit", label: "Audit log", icon: "list", tone: "neutral", note: "Every change, with who made it and when." },
-  { group: "Owners", key: "owner-portal", label: "Owner portal", icon: "home", tone: "gold", note: "What owners change themselves, and what our team reviews first." },
-  { group: "Communication", key: "messages", label: "Message templates", icon: "chat", tone: "success", note: "What guests get from us, and when." },
-  { group: "Communication", key: "alerts", label: "Notification channels", icon: "bell", tone: "warning", note: "What you hear about, by email, WhatsApp and in HQ." },
-  { group: "Connections", key: "integrations", label: "Integrations", icon: "link", tone: "info", note: "Channels, payments, WhatsApp and smart locks." },
-  { group: "Preferences", key: "appearance", label: "Appearance", icon: "eye", tone: "neutral", note: "Theme and table rows on this device." },
-  { group: "Launch", key: "confirm", label: "To confirm", icon: "check", tone: "warning", note: "Values we use as placeholders until the client confirms them.", count: toConfirm.length },
+  { group: "Workspace", key: "company", label: "Company", icon: "building", note: "Legal name, licence, address and how guests reach you." },
+  { group: "Workspace", key: "branding", label: "Branding", icon: "sparkle", note: "The logo and colours on emails, statements and the website." },
+  { group: "Workspace", key: "fees", label: "Fees & policies", icon: "tag", note: "Cleaning, deposit, management fee and cancellation." },
+  { group: "People & access", key: "team", label: "Roles & permissions", icon: "pass", note: "Who works here, and what each role can see and do.", opens: "/hq/roles" },
+  { group: "People & access", key: "security", label: "Login security", icon: "lock", note: "2-step sign-in, sign-out time and how long IDs are kept." },
+  { group: "People & access", key: "audit", label: "Audit log", icon: "list", note: "Every change, with who made it and when." },
+  { group: "Owners", key: "owner-portal", label: "Owner portal", icon: "home", note: "What owners change themselves, and what our team reviews first." },
+  { group: "Communication", key: "messages", label: "Message templates", icon: "chat", note: "What guests get from us, and when." },
+  { group: "Communication", key: "alerts", label: "Notifications", icon: "bell", note: "What reaches you, how often, where, and quiet hours.", opens: true },
+  { group: "Connections", key: "integrations", label: "Integrations", icon: "link", note: "Channels, payments, WhatsApp and smart locks." },
+  { group: "Preferences", key: "appearance", label: "Appearance", icon: "eye", note: "Theme and table rows on this device." },
+  { group: "Launch", key: "confirm", label: "To confirm", icon: "check", note: "Values we use as placeholders until the client confirms them.", count: toConfirm.length },
 ];
-/** The crumb for a section’s address, such as /hq/settings/appearance. */
-export const settingsLabel = (key = "") => sections.find((one) => one.key === key)?.label ?? "";
 
-const modules: [string, string][] = [
-  ["", "Dashboard"],
-  ["calendar", "Calendar"],
-  ["bookings", "Bookings"],
-  ["inbox", "Inbox"],
-  ["guests", "Guests"],
-  ["compliance", "Compliance"],
-  ["reviews", "Reviews"],
-  ["owners", "Owners"],
-  ["properties", "Properties"],
-  ["rates", "Rates"],
-  ["channels", "Channels"],
-  ["payments", "Payments"],
-  ["payouts", "Payouts"],
-  ["reports", "Reports"],
-  ["leads", "Leads"],
-  ["website", "Website"],
-  ["operations", "Housekeeping"],
-  ["settings", "Settings"],
-];
-/** What each role can do once it can open a screen. Screens a role can't open are hidden from it. */
-function level(role: Exclude<Role, "owner">, path: string) {
-  if (role === "admin") return "Approve";
-  if (!access[role].includes(path)) return "None";
-  const views: Partial<Record<Role, string[]>> = {
-    ops: ["", "calendar", "properties"],
-    finance: ["", "bookings"],
-    sales: ["", "properties"],
-    agent: ["", "properties"],
-    content: ["", "properties"],
-  };
-  if (views[role]?.includes(path)) return "View";
-  return role === "agent" && path === "compliance" ? "Approve" : "Edit";
+/** The settings panel. onClose goes back to the page under it. */
+export function Settings({ section, onClose }: { section?: string; onClose: () => void }) {
+  const { role } = useHq();
+  const boss = role === SUPER;
+  // The team and its roles used to be a section here.
+  useEffect(() => {
+    if (section === "team" && boss) navigate("/hq/roles", { replace: true });
+  }, [section, boss]);
+  if (section === "alerts") return <Alerts onClose={onClose} />;
+  return (
+    <SettingsPanel
+      sections={sections.filter(({ key }) => key !== "team" || boss)}
+      base="/hq/settings"
+      section={section}
+      sub="The whole business, in one place."
+      onClose={onClose}
+      views={{
+        company: () => <Kept><Company /></Kept>,
+        branding: () => <Kept><Branding /></Kept>,
+        fees: () => <Kept><Fees /></Kept>,
+        security: () => <Kept><Security /></Kept>,
+        audit: () => <Audit />,
+        "owner-portal": () => <Kept><OwnerPortal /></Kept>,
+        messages: () => <Kept><Templates /></Kept>,
+        integrations: () => <Kept><Integrations /></Kept>,
+        appearance: () => <AppearanceSection who="team" />,
+        confirm: () => <Kept><ToConfirm /></Kept>,
+      }}
+    />
+  );
 }
 
-export function Settings({ section }: { section?: string }) {
-  const current = sections.find((one) => one.key === section);
-  if (!current) return <SettingsHome sections={sections} base="/hq/settings" />;
-  const views: Record<string, () => ReactNode> = {
-    company: () => <Company />,
-    branding: () => <Branding />,
-    fees: () => <Fees />,
-    team: () => <Team />,
-    security: () => <Security />,
-    audit: () => <Audit />,
-    "owner-portal": () => <OwnerPortal />,
-    messages: () => <Templates />,
-    alerts: () => <Alerts />,
-    integrations: () => <Integrations />,
-    appearance: () => <AppearanceSection who="team" />,
-    confirm: () => <ToConfirm />,
-  };
-  return (
-    <SettingsFrame sections={sections} base="/hq/settings" current={current}>
-      {views[current.key]()}
-    </SettingsFrame>
-  );
+/** Without the permission to change settings, everything can be read and nothing changed. */
+function Kept({ children }: { children: ReactNode }) {
+  const { may } = useHq();
+  if (may("settings.edit")) return children;
+  return <LookOnly note="Your role can read these settings, but not change them.">{children}</LookOnly>;
 }
 
 /** A text field that belongs to a draft. */
@@ -207,7 +187,7 @@ function Branding() {
           ))}
         </div>
       </PrefRow>
-      <PrefRow label="Statement footer" hint="The line under every owner statement.">
+      <PrefRow label="Statement footer" hint="The line under every owner statement." alone>
         <p className="card-note">THE NEST Vacation Homes Rental · DET 4023647 · JVC, Dubai</p>
       </PrefRow>
     </>
@@ -247,7 +227,7 @@ function Fees() {
       <PrefRow label="Management fee" hint="The default for new owners. Each owner’s agreement can differ.">
         <Input label="Management fee">{number("management", "% of net")}</Input>
       </PrefRow>
-      <PrefRow label="VAT" hint="To be confirmed with the accountant.">
+      <PrefRow label="VAT" hint="To be confirmed with the accountant." alone>
         <label className="switch-label">
           <Switch label="Charge VAT" on={draft.draft.vat} onChange={(vat) => draft.set({ vat })} />
           Charge VAT on stays
@@ -272,168 +252,6 @@ function Fees() {
       </PrefRow>
       {draft.foot}
     </>
-  );
-}
-
-function Team() {
-  const [inviting, setInviting] = useState(false);
-  const [invited, setInvited] = useState<{ name: string; email: string; role: Role }[]>([]);
-  return (
-    <>
-      <PrefRow
-        label="Team"
-        hint="Everyone signs in with 2-step verification."
-        wide
-      >
-        <div className="pref-table-head">
-          <p>{plural(team.length + invited.length, "person", "people")}</p>
-          <Button onClick={() => setInviting(true)}>
-            <Icon name="plus" size={16} />
-            Invite teammate
-          </Button>
-        </div>
-        <ul className="member-list">
-          {team.map(({ key, label, person }) => (
-            <li key={key}>
-              <Avatar name={person} />
-              <span className="cell-two">
-                <span>{person}</span>
-                <span>{label}</span>
-              </span>
-              <Chip tone="success" icon="lock">
-                2-step on
-              </Chip>
-            </li>
-          ))}
-          {invited.map((one) => (
-            <li key={one.email}>
-              <Avatar name={one.name} />
-              <span className="cell-two">
-                <span>{one.name}</span>
-                <span>
-                  {roles[one.role].label} · {one.email}
-                </span>
-              </span>
-              <Chip tone="info" icon="mail">
-                Invited
-              </Chip>
-            </li>
-          ))}
-        </ul>
-      </PrefRow>
-      <PrefRow label="Who can do what" hint="Approve includes Edit, and Edit includes View. “None” hides the screen completely." wide>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Permissions">
-          <table className="hq-table is-small permissions">
-            <thead>
-              <tr>
-                <th scope="col">Screen</th>
-                {team.map(({ key }) => (
-                  <th key={key} scope="col">
-                    {roles[key].label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {modules.map(([path, name]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  {team.map(({ key }) => {
-                    const can = level(key as Exclude<Role, "owner">, path);
-                    return (
-                      <td key={key} className={`can-${can.toLowerCase()}`}>
-                        {can}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </PrefRow>
-      {inviting && (
-        <InviteTeammate
-          onClose={() => setInviting(false)}
-          onInvite={(one) => {
-            setInvited([...invited, one]);
-            setInviting(false);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function InviteTeammate({
-  onClose,
-  onInvite,
-}: {
-  onClose: () => void;
-  onInvite: (one: { name: string; email: string; role: Role }) => void;
-}) {
-  const { showToast } = useHq();
-  const [tab, setTab] = useState<"Profile" | "Permissions">("Profile");
-  const [form, setForm] = useState({ first: "", last: "", email: "", phone: "", role: "agent" as Exclude<Role, "owner" | "admin"> });
-  const valid = !!form.first.trim() && form.email.includes("@");
-  const choices = team.filter(({ key }) => key !== "admin").map(({ key, label }) => ({ value: key as typeof form.role, label }));
-  return (
-    <FormPanel
-      title="Invite teammate"
-      sub="They get an email to set a password and turn on 2-step sign-in."
-      submit="Send invite"
-      disabled={!valid}
-      onClose={onClose}
-      onSubmit={() => {
-        const name = `${form.first.trim()} ${form.last.trim()}`.trim();
-        showToast({ message: `Invite sent to ${name}` });
-        onInvite({ name, email: form.email.trim(), role: form.role });
-      }}
-    >
-      <Tabs label="Invite" tabs={["Profile", "Permissions"] as const} value={tab} onChange={setTab} />
-      {tab === "Profile" ? (
-        <>
-          <div className="photo-pick">
-            <span className="photo-circle" aria-hidden="true">
-              {form.first ? <Avatar name={`${form.first} ${form.last}`} size={64} /> : <Icon name="users" size={24} />}
-            </span>
-            <Button variant="secondary" onClick={() => showToast({ message: "Photo upload opens once storage is connected" })}>
-              <Icon name="camera" size={16} />
-              Upload photo
-            </Button>
-          </div>
-          <div className="form-grid">
-            <Input label="First name">
-              {(id) => <input id={id} autoComplete="off" placeholder="e.g. Jane" value={form.first} onChange={(event) => setForm({ ...form, first: event.target.value })} />}
-            </Input>
-            <Input label="Last name">
-              {(id) => <input id={id} autoComplete="off" placeholder="e.g. Smith" value={form.last} onChange={(event) => setForm({ ...form, last: event.target.value })} />}
-            </Input>
-          </div>
-          <Input label="Work email">
-            {(id) => <input id={id} type="email" autoComplete="off" placeholder="name@thenest.ae" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />}
-          </Input>
-          <Input label="WhatsApp" hint="Optional. For urgent alerts.">
-            {(id) => <input id={id} type="tel" placeholder="+971 50 000 0000" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} />}
-          </Input>
-        </>
-      ) : (
-        <>
-          <Choose label="Role" value={form.role} options={choices} onChange={(role) => setForm({ ...form, role })} />
-          <ul className="access-list" aria-label={`What a ${roles[form.role].label.toLowerCase()} can do`}>
-            {modules.map(([path, name]) => {
-              const can = level(form.role, path);
-              return (
-                <li key={name} className={`can-${can.toLowerCase()}`}>
-                  <span>{name}</span>
-                  <span>{can}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </FormPanel>
   );
 }
 
@@ -530,7 +348,7 @@ function OwnerPortal() {
   return (
     <>
       <PrefTitle>Applications</PrefTitle>
-      <PrefRow label="New owners" hint="Who can apply, and how a new owner starts.">
+      <PrefRow label="New owners" hint="Who can apply, and how a new owner starts." alone>
         <label className="switch-label">
           <Switch label="Accept applications from the website" on={draft.draft.applications} onChange={(applications) => draft.set({ applications })} />
           Accept applications from the website
@@ -591,7 +409,7 @@ function OwnerPortal() {
           Owners see a first name and initial, such as “Priya N.”. This can’t be turned off.
         </p>
       </PrefRow>
-      <PrefRow label="Owners" hint="Statuses, applications and listings.">
+      <PrefRow label="Owners" hint="Statuses, applications and listings." alone>
         <Button variant="secondary" onClick={() => navigate("/hq/owners")}>
           Open Owners
         </Button>
@@ -624,54 +442,28 @@ function Templates() {
   );
 }
 
-const alertNames = ["New booking", "ID uploaded", "Sync error", "Payment failed", "Review received", "Owner application", "Listing sent for review"];
-function Alerts() {
-  const draft = useSaved(
-    Object.fromEntries(
-      alertNames.map((name, index) => [name, { email: index < 4 || index > 4, whatsapp: index === 2 || index === 3, app: true }]),
-    ) as Record<string, { email: boolean; whatsapp: boolean; app: boolean }>,
+const NOTIFY = "nest-hq-notify";
+/** For whoever is signed in on this device. Each teammate sets their own. */
+function Alerts({ onClose }: { onClose: () => void }) {
+  const [value, setValue] = useState(() =>
+    notifyFrom(hqTopics, JSON.parse(localStorage.getItem(NOTIFY) ?? "null") ?? undefined),
   );
-  const channels = [
-    ["email", "Email"],
-    ["whatsapp", "WhatsApp"],
-    ["app", "In HQ"],
-  ] as const;
+  const save = (next: Notify) => {
+    setValue(next);
+    localStorage.setItem(NOTIFY, JSON.stringify(next));
+  };
   return (
-    <>
-      <PrefRow label="Tell me about" hint="For you only. Each teammate sets their own." wide>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Notification channels">
-          <table className="hq-table is-small prefs-table">
-            <thead>
-              <tr>
-                <th scope="col">What</th>
-                {channels.map(([, label]) => (
-                  <th key={label} scope="col">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {alertNames.map((name) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  {channels.map(([key, label]) => (
-                    <td key={key}>
-                      <Switch
-                        label={`${name} by ${label}`}
-                        on={draft.draft[name][key]}
-                        onChange={(on) => draft.set({ [name]: { ...draft.draft[name], [key]: on } })}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </PrefRow>
-      {draft.foot}
-    </>
+    <NotifyPanel
+      topics={hqTopics}
+      value={value}
+      place="Nest HQ"
+      email="Your work email"
+      whatsapp="Your WhatsApp number"
+      urgent="Double bookings and an ID missing on arrival day still come through."
+      onChange={save}
+      onBack={() => navigate("/hq/settings", { replace: true })}
+      onClose={onClose}
+    />
   );
 }
 

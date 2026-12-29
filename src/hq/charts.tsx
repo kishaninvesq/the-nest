@@ -7,16 +7,19 @@ export function ChartCard({
   title,
   note,
   table,
+  plain = false,
   children,
 }: {
   title: string;
   note?: string;
   table: Table;
+  /** Sits on the page itself, without a card around it. */
+  plain?: boolean;
   children: ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
   return (
-    <section className="card chart-card">
+    <section className={plain ? "chart-card is-plain" : "card chart-card"}>
       <header>
         <div>
           <h2>{title}</h2>
@@ -76,6 +79,8 @@ function ticks(max: number) {
   const step = [1, 2, 2.5, 5, 10].map((one) => one * power).find((one) => one >= rough)!;
   return Array.from({ length: Math.ceil(max / step) + 1 }, (_, index) => index * step);
 }
+/** 9000 → "9K", 14100 → "14.1K". */
+const thousands = (value: number) => (value >= 1000 ? `${Math.round(value / 100) / 10}K` : String(value));
 const compact = (value: number) =>
   value >= 10000 ? `${value / 1000}K` : value.toLocaleString("en", { maximumFractionDigits: 1 });
 
@@ -241,6 +246,109 @@ export function Columns({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Months as stacked columns, one colour per home. The part of a month that is booked but not
+ * yet stayed is drawn paler. Each column is a button: hover or focus reads it, a click opens it.
+ */
+export function MonthColumns({
+  names,
+  rows,
+  format,
+  picked,
+  onPick,
+  action = "Open",
+}: {
+  names: string[];
+  rows: { label: string; title: string; parts: number[]; ahead?: number[] }[];
+  format: (value: number) => string;
+  picked?: number;
+  onPick?: (index: number) => void;
+  /** What a click does, for screen readers. */
+  action?: string;
+}) {
+  const [at, setAt] = useState<number | null>(null);
+  const sum = (parts: number[]) => parts.reduce((total, one) => total + Math.max(0, one), 0);
+  const totals = rows.map(({ parts }) => sum(parts));
+  const marks = ticks(Math.max(...totals));
+  const max = marks[marks.length - 1] || 1;
+  const best = totals.indexOf(Math.max(...totals));
+  const last = rows.length - 1;
+  const ahead = rows.some((row) => row.ahead?.some((share) => share > 0));
+  return (
+    <figure className="month-columns">
+      <div className="month-columns-plot">
+        <ol aria-hidden="true" className="month-columns-axis">
+          {marks.map((mark) => (
+            <li key={mark} style={{ bottom: `${(mark / max) * 100}%` }}>
+              <span>{thousands(mark)}</span>
+            </li>
+          ))}
+        </ol>
+        <ul onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}>
+          {rows.map(({ label, title, parts, ahead: share }, index) => (
+            <li key={title}>
+              <button
+                type="button"
+                aria-pressed={picked === undefined ? undefined : picked === index}
+                aria-label={`${title}: ${format(totals[index])}. ${names.length > 1 ? names.map((name, part) => `${name} ${format(parts[part])}`).join(", ") + ". " : ""}${action}`}
+                onPointerEnter={() => setAt(index)}
+                onFocus={() => setAt(index)}
+                onClick={() => onPick?.(index)}
+              >
+                <span className="month-column" style={{ height: `${(totals[index] / max) * 100}%` }}>
+                  {(index === best || index === last) && <strong>{thousands(totals[index])}</strong>}
+                  {parts.map((part, slot) =>
+                    part > 0 ? (
+                      <i key={slot} className={`home-${slot + 1}`} style={{ flexGrow: part }}>
+                        {!!share?.[slot] && <b style={{ height: `${share[slot] * 100}%` }} />}
+                      </i>
+                    ) : null,
+                  )}
+                </span>
+                <span className="month-columns-label">{label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {at !== null && (
+          <div
+            className="chart-tip"
+            aria-hidden="true"
+            style={{ left: `calc(var(--axis) + (100% - var(--axis)) * ${(at + 0.5) / rows.length})`, translate: at > last / 2 ? "-100% 0" : "0 0" }}
+          >
+            <strong>{format(totals[at])}</strong>
+            <span>{rows[at].title}</span>
+            {names.length > 1 &&
+              names.map((name, slot) => (
+                <span key={name}>
+                  <i className={`key-line home-${slot + 1}`} />
+                  <strong>{format(rows[at].parts[slot])}</strong> {name}
+                </span>
+              ))}
+          </div>
+        )}
+      </div>
+      {(names.length > 1 || ahead) && (
+        <figcaption className="legend">
+          {names.length > 1 &&
+            names.map((name, slot) => (
+              <span key={name}>
+                <i className={`key-block home-${slot + 1}`} />
+                {name}
+              </span>
+            ))}
+          {ahead && (
+            <span>
+              <i className="key-block is-ahead" />
+              Booked, still to come
+            </span>
+          )}
+        </figcaption>
+      )}
+    </figure>
   );
 }
 

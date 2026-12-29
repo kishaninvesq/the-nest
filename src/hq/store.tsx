@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { siteMessages, topicNames, type SiteMessage } from "../contact";
+import { posts, type Post } from "../content";
 import { navigate } from "../router";
 import type { Toast } from "../store";
 import {
@@ -14,7 +15,6 @@ import {
   initialSync,
   initialTasks,
   initialThreads,
-  roles,
   unitById,
   units,
   type Booking,
@@ -22,25 +22,11 @@ import {
   type LogEntry,
   type Message,
   type Review,
-  type Role,
   type Task,
   type Thread,
 } from "./data";
 import { accountById, flow, isPendingApp, listingById, toReview, useFlow, type FlowState } from "./flow";
-
-/** Which parts of the admin each role can open. Anything missing is hidden, not greyed out. */
-export const access: Record<Exclude<Role, "owner">, string[]> = {
-  admin: ["*"],
-  agent: ["", "calendar", "bookings", "inbox", "guests", "compliance", "reviews", "properties", "rates"],
-  ops: ["", "calendar", "operations", "properties"],
-  finance: ["", "bookings", "payments", "owners", "payouts", "reports"],
-  sales: ["", "leads", "properties"],
-  content: ["", "reviews", "website", "properties"],
-};
-/** Only the general manager approves owners and publishes listings. */
-export const decides = (role: Role) => role === "admin";
-/** Revenue and money figures are only for the people who work with them. */
-export const seesMoney = (role: Role) => role === "admin" || role === "finance";
+import { canOpen, may, personFor, roleBy, SUPER, useRoles, type Act, type Role } from "./access";
 
 export type Rule = {
   id: string;
@@ -55,6 +41,22 @@ export type Rule = {
   to?: number;
 };
 export type Step = "Draft" | "Approved" | "Sent" | "Paid";
+/** An article on the website's blog, as the team works on it. */
+export type Article = Pick<Post, "slug" | "title" | "category" | "excerpt" | "image"> & {
+  status: "Draft" | "Scheduled" | "Published";
+  body: string;
+  alt: string;
+  when: string;
+};
+const initialArticles = posts.map(
+  (post, index): Article => ({
+    ...post,
+    status: index === 2 ? "Scheduled" : index > 9 ? "Draft" : "Published",
+    body: index ? "" : "Jumeirah Village Circle is laid out in rings, with homes, small parks and shops between them.\n",
+    alt: index ? "" : "Balcony lounge above the city at dusk",
+    when: "",
+  }),
+);
 export type DayRate = { rate?: number; min?: number; closed?: boolean };
 export type NewStay = { unit: string; start: number; nights: number };
 
@@ -171,9 +173,21 @@ function blocksAsBookings(state: FlowState): Booking[] {
   });
 }
 
-function useHqState() {
+/** Takes one thing out of a list. What comes back puts it in its old place again. */
+function takeOut<T extends { id: string }>(list: T[], set: (change: (now: T[]) => T[]) => void, id: string) {
+  const place = list.findIndex((one) => one.id === id);
+  if (place < 0) return () => {};
+  set((now) => now.filter((one) => one.id !== id));
+  return () => set((now) => [...now.slice(0, place), list[place], ...now.slice(place)]);
+}
+
+function useHqState(portal: boolean) {
   const flowState = useFlow();
-  const [role, setRole] = usePreference<Role>("role", "admin");
+  // A change to a role shows on every screen at once.
+  useRoles();
+  const [asked, setRole] = usePreference<Role>("role", SUPER);
+  /** The role the screens are shown for. One that was deleted since falls back to super admin. */
+  const role = roleBy(asked) ? asked : SUPER;
   const [density, setDensity] = usePreference<"comfortable" | "compact">("density", "comfortable");
   // Dark first. A new key, so earlier light-theme choices from the old design don't carry over.
   // "system" follows the device, and changes with it.
@@ -187,6 +201,7 @@ function useHqState() {
   const [threads, setThreads] = useState(() => withSiteThreads(initialThreads));
   const [leads, setLeads] = useState(() => withSiteLeads(initialLeads));
   const [reviews, setReviews] = useState(initialReviews);
+  const [articles, setArticles] = useState(initialArticles);
   const [sync, setSync] = useState(initialSync);
   const [expenses, setExpenses] = useState(initialExpenses);
   const [stock] = useState(initialStock);
@@ -212,9 +227,23 @@ function useHqState() {
     { id: "last", name: "Last-minute discount", detail: "Within 3 days · −10%", on: false, change: -10, kind: "soon" },
     { id: "long", name: "Weekly stay", detail: "7 nights or more · −8%", on: false, change: -8, kind: "long" },
   ]);
-  const me: string = roles[role].person;
+  const me = personFor(role)?.name ?? "Super admin";
 
   const record = (what: string) => setAudit((list) => [{ who: me, what, when: "Today" }, ...list]);
+  /** Says what was deleted, writes it down, and offers a way back. */
+  function deleted(what: string, undo: () => void) {
+    record(`Deleted ${what}`);
+    showToast({
+      message: `Deleted ${what}`,
+      action: {
+        label: "Undo",
+        run: () => {
+          undo();
+          record(`Brought back ${what}`);
+        },
+      },
+    });
+  }
   /** Changes a booking and writes the change to its history and the audit log. */
   function update(ref: string, patch: Partial<Booking>, what?: string, who = me) {
     const entry: LogEntry | null = what ? { who, what, when: "Today" } : null;
@@ -256,6 +285,12 @@ function useHqState() {
     role,
     setRole,
     me,
+    /**
+     * Whether the role can open a screen, and whether it can do something on it. The owner portal
+     * has its own rules, so staff permissions don't hide anything there.
+     */
+    opens: (screen: string) => portal || canOpen(role, screen),
+    may: (act: Act) => portal || may(role, act),
     density,
     setDensity,
     theme,
@@ -264,6 +299,7 @@ function useHqState() {
     bookings,
     update,
     record,
+    deleted,
     audit,
     booking: (ref: string) => bookings.find((one) => one.ref === ref),
     addBooking: (booking: Booking) => setBookings((list) => [...list, booking]),
@@ -314,6 +350,7 @@ function useHqState() {
         }),
       ),
     addTask: (task: Task) => setTasks((list) => [task, ...list]),
+    removeTask: (id: string) => takeOut(tasks, setTasks, id),
     threads,
     say,
     readThread: (id: string) =>
@@ -322,8 +359,11 @@ function useHqState() {
       setThreads((list) => list.map((one) => (one.id === id ? { ...one, done, unread: false } : one))),
     leads,
     addLead: (lead: Lead) => setLeads((list) => [lead, ...list]),
+    removeLead: (id: string) => takeOut(leads, setLeads, id),
     updateLead: (id: string, patch: Partial<Lead>) =>
       setLeads((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one))),
+    articles,
+    setArticles,
     reviews,
     updateReview: (id: string, patch: Partial<Review>) =>
       setReviews((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one))),
@@ -428,16 +468,14 @@ export function useSelected() {
 export const isBookingRef = (value: string) => /^(TN|BL)-/.test(value);
 
 const HqContext = createContext<ReturnType<typeof useHqState> | null>(null);
-export function HqProvider({ children }: { children: ReactNode }) {
-  return <HqContext value={useHqState()}>{children}</HqContext>;
+export function HqProvider({ portal = false, children }: { portal?: boolean; children: ReactNode }) {
+  return <HqContext value={useHqState(portal)}>{children}</HqContext>;
 }
 export function useHq() {
   const hq = useContext(HqContext);
   if (!hq) throw new Error("useHq needs an HqProvider above it");
   return hq;
 }
-export const canOpen = (role: Role, screen: string) =>
-  role !== "owner" && (access[role].includes("*") || access[role].includes(screen));
 
 /** Everything that needs a person today. One list feeds the dashboard, the KPI and the app. */
 export type Alert = {
@@ -450,8 +488,11 @@ export type Alert = {
   tab?: string;
   sync?: string;
 };
-export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnType<typeof useHqState>): Alert[] {
-  const list: (Alert | false | undefined)[] = [];
+export function alertsFor({ bookings, sync, leads, opens, may, flow: owned }: ReturnType<typeof useHqState>): Alert[] {
+  const list: Alert[] = [];
+  /** Where an ID is handled: in the booking, or in Compliance for roles without Bookings. */
+  const idAt = (ref: string, page: string) =>
+    opens("bookings") ? { ref, tab: "Guests & ID" } : { to: `/hq/compliance${page}` };
   const active = bookings.filter((one) => one.state === "active");
   for (const one of active) {
     const unit = unitById(one.unit).code;
@@ -460,26 +501,24 @@ export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnTy
         id: `c-${one.ref}`,
         tone: "error",
         text: `Overbooking in ${unit}: ${one.guest} overlaps another stay`,
-        action: "Resolve",
+        action: may("bookings.edit") ? "Resolve" : "Open",
         ref: one.ref,
       });
-    if (one.start === 0 && one.id === "missing")
+    if (one.start === 0 && one.id === "missing" && opens("compliance"))
       list.push({
         id: `i-${one.ref}`,
         tone: "error",
         text: `ID missing for ${one.guest}, arriving today in ${unit}`,
         action: "Open",
-        ref: one.ref,
-        tab: "Guests & ID",
+        ...idAt(one.ref, "/registrations"),
       });
-    if (one.start <= 3 && one.id === "uploaded")
+    if (one.start <= 3 && one.id === "uploaded" && may("compliance.approve"))
       list.push({
         id: `u-${one.ref}`,
         tone: "warning",
         text: `Review the ID for ${one.guest}`,
         action: "Review",
-        ref: one.ref,
-        tab: "Guests & ID",
+        ...idAt(one.ref, ""),
       });
     if (one.start >= 0 && one.start <= 1 && !one.paid && !one.conflict)
       list.push({
@@ -505,8 +544,7 @@ export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnTy
       id: one.id,
       tone: "error",
       text: `${channels[one.channel].label} sync failed at ${one.at.replace("Today ", "")}`,
-      action: "Retry",
-      sync: one.id,
+      ...(may("channels.sync") ? { action: "Retry", sync: one.id } : { action: "View" }),
       to: "/hq/channels",
     });
   for (const unit of units)
@@ -521,7 +559,7 @@ export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnTy
         action: "View",
         to: "/hq/compliance/permits",
       });
-  const waiting = owned.accounts.filter(isPendingApp);
+  const waiting = may("owners.approve") ? owned.accounts.filter(isPendingApp) : [];
   if (waiting.length)
     list.push({
       id: "owner-apps",
@@ -533,7 +571,7 @@ export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnTy
       action: "Review",
       to: waiting.length === 1 ? `/hq/owners/${waiting[0].id}/review` : "/hq/owners?view=pending",
     });
-  const queue = toReview(owned);
+  const queue = may("properties.approve") ? toReview(owned) : [];
   if (queue.length)
     list.push({
       id: "listing-queue",
@@ -553,11 +591,12 @@ export function alertsFor({ bookings, sync, leads, role, flow: owned }: ReturnTy
     });
   const order = { error: 0, warning: 1, info: 2 };
   return list
-    .filter((one): one is Alert => !!one)
-    .filter(({ ref, tab, to, sync }) => {
-      if (tab === "Payments") return canOpen(role, "payments") || canOpen(role, "bookings");
-      if (ref) return canOpen(role, "bookings");
-      return sync ? canOpen(role, "channels") : canOpen(role, to!.split("/")[2].split("?")[0]);
-    })
+    .filter(({ ref, tab, to }) =>
+      tab === "Payments"
+        ? opens("payments") || opens("bookings")
+        : ref
+          ? opens("bookings")
+          : opens(to!.split("/")[2].split("?")[0]),
+    )
     .sort((a, b) => order[a.tone] - order[b.tone]);
 }

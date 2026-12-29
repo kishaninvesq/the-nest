@@ -4,11 +4,13 @@ import { isTouch, NavDrawer, useLayout, type Layout } from "../hq/Hq";
 import { fullDay, unitById } from "../hq/data";
 import { flow, type OwnerAccount } from "../hq/flow";
 import { OwnerPill, privateGuest } from "../hq/flowUi";
+import { lens } from "../hq/glass";
 import { useHq } from "../hq/store";
-import { Avatar } from "../hq/ui";
+import { Avatar, Drawer } from "../hq/ui";
 import { Button, Icon, IconButton, type IconName } from "../nest";
-import { Link, navigate, previewState } from "../router";
+import { Link, navigate, previewState, usePath } from "../router";
 import { leaveViewAs, ownerStays, signOut, useOwner } from "./context";
+import { homeTitle, Light, useHomes } from "./parts";
 
 /*
  * The owner portal’s frame. The same parts as Nest HQ, so an owner and the team see one
@@ -72,6 +74,7 @@ export function OwnerShell({
   children: ReactNode;
 }) {
   const { me } = useOwner();
+  const path = usePath();
   const layout = useLayout();
   const [small, setSmallState] = useState(() => localStorage.getItem("owner-menu") === "small");
   const setSmall = (next: boolean) => {
@@ -85,7 +88,7 @@ export function OwnerShell({
   useEffect(() => {
     setMenu(false);
     setPeek(false);
-  }, [current, crumbs.at(-1)?.label, layout]);
+  }, [path, layout]);
   useEffect(() => {
     const keys = (event: globalThis.KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
@@ -168,7 +171,9 @@ function OwnerSidebar({
 }) {
   const { me, listings, readOnly } = useOwner();
   const counts = useCounts();
+  const homes = useHomes();
   const nav = useRef<HTMLElement>(null);
+  useEffect(() => lens(nav.current), []);
   const groups = isOpen(me) ? approvedGroups : pendingGroups;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const item = ({ path, label, icon }: Place) => (
@@ -206,7 +211,7 @@ function OwnerSidebar({
   return (
     <nav
       ref={nav}
-      className={`hq-sidebar ${small ? "is-small" : ""} is-${mode} ${mode === "rail" && !small ? "is-peek" : ""}`}
+      className={`hq-sidebar glass ${small ? "is-small" : ""} is-${mode} ${mode === "rail" && !small ? "is-peek" : ""}`}
       aria-label="Owner portal"
       {...peekProps}
     >
@@ -253,6 +258,12 @@ function OwnerSidebar({
           <Icon name="chevron" size={14} />
         </Menu>
       )}
+      {isOpen(me) && (
+        <Link to="/owner/properties/new" className="btn btn-primary side-add" title={small ? "Add property" : undefined}>
+          <Icon name="plus" size={18} />
+          <span>Add property</span>
+        </Link>
+      )}
       <div className="hq-nav">
         {groups.map(([name, list]) => {
           if (name === "Overview")
@@ -281,6 +292,24 @@ function OwnerSidebar({
             </div>
           );
         })}
+        {isOpen(me) && !small && homes.length > 0 && (
+          <div className="side-tonight" role="group" aria-label="Your homes tonight">
+            <p>Tonight</p>
+            <ul>
+              {homes.map(({ listing, tonight }) => (
+                <li key={listing.id}>
+                  <Link to={`/owner/properties/${listing.id}`}>
+                    <Light kind={tonight.kind} />
+                    <span>
+                      {homeTitle(listing)}
+                      <small className={tonight.alert ? "is-alert" : ""}>{tonight.short}</small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
       <div className="hq-nav-end">
         <ul>
@@ -370,53 +399,70 @@ function OwnerTopBar({
       <div className="hq-top-end">
         {layout !== "phone" && <span className="sample-flag">Sample data</span>}
         {layout === "wide" && <OwnerPill status={me.status} side="owner" submitted={me.submitted} />}
-        {touch && <IconButton icon="search" label="Search" onClick={onSearch} />}
-        <div className="bell">
-          <IconButton
-            icon="bell"
-            label={`Notifications, ${unread} new`}
-            aria-expanded={bell}
-            onClick={() => {
-              setBell(!bell);
-              if (!bell && !readOnly) setTimeout(() => flow.readNotes("owner", me.id), 1500);
-            }}
-          />
-          {unread > 0 && <span aria-hidden="true" />}
-          {bell && (
-            <div className="bell-panel owner-notes" onKeyDown={(event) => event.key === "Escape" && setBell(false)}>
-              <p className="bell-head">Notifications</p>
-              {notes.length ? (
-                <ul>
-                  {notes.slice(0, 8).map((one) => (
-                    <li key={one.id} className={one.read ? "" : "is-new"}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBell(false);
-                          if (one.link) navigate(one.link);
-                        }}
-                      >
-                        <strong>{one.title}</strong>
-                        <span>{one.body}</span>
-                        <small>
-                          {one.when} · {one.via.join(" + ")}
-                        </small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hq-empty">Nothing yet.</p>
-              )}
-            </div>
+        <div className="top-group">
+          {touch && <IconButton icon="search" label="Search" onClick={onSearch} />}
+          <div className="bell">
+            <IconButton
+              icon="bell"
+              label={`Notifications, ${unread} new`}
+              onClick={() => {
+                setBell(true);
+                if (!readOnly) setTimeout(() => flow.readNotes("owner", me.id), 1500);
+              }}
+            />
+            {unread > 0 && <span aria-hidden="true" />}
+            {bell && (
+              <Drawer
+                title="Notifications"
+                icon="bell"
+                sub={unread ? `${unread} new` : undefined}
+                onClose={() => setBell(false)}
+                footer={
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setBell(false);
+                      navigate("/owner/settings/notifications");
+                    }}
+                  >
+                    <Icon name="gear" size={16} />
+                    Notification settings
+                  </Button>
+                }
+              >
+                {notes.length ? (
+                  <ul className="owner-notes">
+                    {notes.slice(0, 20).map((one) => (
+                      <li key={one.id} className={one.read ? "" : "is-new"}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBell(false);
+                            if (one.link) navigate(one.link);
+                          }}
+                        >
+                          <strong>{one.title}</strong>
+                          <span>{one.body}</span>
+                          <small>
+                            {one.when} · {one.via.join(" + ")}
+                          </small>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hq-empty">Nothing yet.</p>
+                )}
+              </Drawer>
+            )}
+          </div>
+          {isOpen(me) && !readOnly && (
+            <Menu label="Create" triggerClass="icon-btn create-btn" className="create-menu" options={create}>
+              <Icon name="plus" size={18} />
+            </Menu>
           )}
+          <OwnerAccountMenu />
         </div>
-        {isOpen(me) && !readOnly && (
-          <Menu label="Create" triggerClass="icon-btn create-btn" className="create-menu" options={create}>
-            <Icon name="plus" size={18} />
-          </Menu>
-        )}
-        <OwnerAccountMenu />
       </div>
     </header>
   );
@@ -432,7 +478,7 @@ function OwnerTabBar({ current, onMore, moreOpen }: { current: string; onMore: (
   );
   const onTab = tabs.some(({ path }) => path === current);
   return (
-    <nav className="hq-tabbar" aria-label="Main">
+    <nav className="hq-tabbar glass" ref={lens} aria-label="Main">
       <ul>
         {tabs.map(({ path, label, icon }) => (
           <li key={path}>
@@ -623,7 +669,22 @@ function OwnerHelp({ onClose }: { onClose: () => void }) {
     ["Who do I talk to?", "Message the team from Messages. We reply within a working day, faster on WhatsApp."],
   ];
   return (
-    <Dialog title="Help" className="shortcuts" onClose={onClose}>
+    <Drawer
+      title="Help"
+      icon="info"
+      onClose={onClose}
+      footer={
+        <Button
+          onClick={() => {
+            onClose();
+            navigate("/owner/messages");
+          }}
+        >
+          <Icon name="chat" size={16} />
+          Message the team
+        </Button>
+      }
+    >
       <dl className="help-list">
         {answers.map(([question, answer]) => (
           <div key={question}>
@@ -632,18 +693,6 @@ function OwnerHelp({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </dl>
-      <div className="dialog-actions">
-        <Button
-          variant="secondary"
-          onClick={() => {
-            onClose();
-            navigate("/owner/messages");
-          }}
-        >
-          Message the team
-        </Button>
-        <Button onClick={onClose}>Done</Button>
-      </div>
-    </Dialog>
+    </Drawer>
   );
 }

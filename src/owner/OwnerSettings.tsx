@@ -1,22 +1,23 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { fullDay, percent, terms } from "../hq/data";
-import { flow, maskIban, modeHint, notePrefs } from "../hq/flow";
+import { flow, maskIban, modeHint } from "../hq/flow";
 import {
   AppearanceSection,
   PrefFoot,
   PrefRow,
   PrefTitle,
-  SettingsFrame,
-  SettingsHome,
+  NotifyPanel,
+  SettingsPanel,
   useDraft,
   type PrefSection,
 } from "../hq/prefs";
+import { notifyFrom, ownerTopics } from "../hq/notify";
 import { useHq } from "../hq/store";
 import { Chip, Choose, Facts, FormPanel, Input, Switch } from "../hq/ui";
 import { Button, Icon } from "../nest";
 import { navigate } from "../router";
 import { useOwner } from "./context";
-import { BankPanel, Page } from "./Screens";
+import { BankPanel } from "./Screens";
 import { isOpen } from "./Shell";
 
 /*
@@ -25,42 +26,38 @@ import { isOpen } from "./Shell";
  * Business rules such as fees and what needs review live in HQ only.
  */
 const all: (PrefSection & { approved?: boolean })[] = [
-  { group: "Account", key: "profile", label: "Profile", icon: "users", tone: "info", note: "Your name, how we reach you and your language." },
-  { group: "Account", key: "security", label: "Sign-in & security", icon: "lock", tone: "warning", note: "2-step verification, password and devices." },
-  { group: "Money", key: "payouts", label: "Payout details", icon: "wallet", tone: "success", note: "The bank account your earnings go to.", approved: true },
-  { group: "Money", key: "statements", label: "Statements & tax", icon: "document", tone: "neutral", note: "Where statements go, and your tax number.", approved: true },
-  { group: "Notifications", key: "notifications", label: "Notification channels", icon: "bell", tone: "warning", note: "What we tell you, by email and WhatsApp." },
-  { group: "Access", key: "co-owners", label: "Co-owner access", icon: "users", tone: "gold", note: "Family or partners who can view your homes.", approved: true },
-  { group: "Preferences", key: "appearance", label: "Appearance", icon: "eye", tone: "neutral", note: "Theme and table rows on this device." },
-  { group: "Legal", key: "agreement", label: "Agreement", icon: "shield", tone: "info", note: "Your management agreement and closing the account.", approved: true },
+  { group: "Account", key: "profile", label: "Profile", icon: "users", note: "Your name, how we reach you and your language." },
+  { group: "Account", key: "security", label: "Sign-in & security", icon: "lock", note: "2-step verification, password and devices." },
+  { group: "Money", key: "payouts", label: "Payout details", icon: "wallet", note: "The bank account your earnings go to.", approved: true },
+  { group: "Money", key: "statements", label: "Statements & tax", icon: "document", note: "Where statements go, and your tax number.", approved: true },
+  { group: "Notifications", key: "notifications", label: "Notifications", icon: "bell", note: "What we tell you, how often, where, and quiet hours.", opens: true },
+  { group: "Access", key: "co-owners", label: "Co-owner access", icon: "users", note: "Family or partners who can view your homes.", approved: true },
+  { group: "Preferences", key: "appearance", label: "Appearance", icon: "eye", note: "Theme and table rows on this device." },
+  { group: "Legal", key: "agreement", label: "Agreement", icon: "shield", note: "Your management agreement and closing the account.", approved: true },
 ];
 const forOwner = (approved: boolean) => all.filter((one) => approved || !one.approved);
-export const settingsSection = (key = "") => all.find((one) => one.key === key)?.label ?? "";
 
-export function OwnerSettings({ section }: { section?: string }) {
+/** The settings panel. onClose goes back to the page under it. */
+export function OwnerSettings({ section, onClose }: { section?: string; onClose: () => void }) {
   const { me } = useOwner();
-  const sections = forOwner(isOpen(me));
-  const current = sections.find((one) => one.key === section);
-  const views: Record<string, () => ReactNode> = {
-    profile: () => <Profile />,
-    security: () => <Security />,
-    payouts: () => <Payouts />,
-    statements: () => <Statements />,
-    notifications: () => <Notifications />,
-    "co-owners": () => <CoOwners />,
-    appearance: () => <AppearanceSection who="owner" />,
-    agreement: () => <Agreement />,
-  };
+  if (section === "notifications") return <Notifications onClose={onClose} />;
   return (
-    <Page title="Settings" lead={current ? undefined : "Your account, payouts and how we keep in touch."}>
-      {current ? (
-        <SettingsFrame sections={sections} base="/owner/settings" current={current}>
-          {views[current.key]()}
-        </SettingsFrame>
-      ) : (
-        <SettingsHome sections={sections} base="/owner/settings" />
-      )}
-    </Page>
+    <SettingsPanel
+      sections={forOwner(isOpen(me))}
+      base="/owner/settings"
+      section={section}
+      sub="Your account, payouts and how we keep in touch."
+      onClose={onClose}
+      views={{
+        profile: () => <Profile />,
+        security: () => <Security />,
+        payouts: () => <Payouts />,
+        statements: () => <Statements />,
+        "co-owners": () => <CoOwners />,
+        appearance: () => <AppearanceSection who="owner" />,
+        agreement: () => <Agreement />,
+      }}
+    />
   );
 }
 
@@ -148,7 +145,7 @@ function Security() {
           Change password
         </Button>
       </PrefRow>
-      <PrefRow label="Devices" hint="Where you’re signed in.">
+      <PrefRow label="Devices" hint="Where you’re signed in." alone={!isOpen(me)}>
         <ul className="device-list">
           <li>
             <Icon name="desk" size={18} />
@@ -202,7 +199,7 @@ function Payouts() {
       <PrefRow label="Currency" hint="Payouts are in dirhams. Other currencies are to be confirmed.">
         <Facts rows={[["Paid in", payout.currency || "AED"]]} />
       </PrefRow>
-      <PrefRow label="Schedule" hint="Set by The Nest for every owner.">
+      <PrefRow label="Schedule" hint="Set by The Nest for every owner." alone>
         <Facts rows={[["Paid", "By the 10th, for the month before"], ["Statement", "The same day, in Earnings & payouts"]]} />
       </PrefRow>
       {changing && <BankPanel onClose={() => setChanging(false)} />}
@@ -238,7 +235,7 @@ function Statements() {
           {(id) => <input id={id} inputMode="numeric" placeholder="15 digits" value={draft.draft.trn} onChange={(event) => draft.set({ trn: event.target.value.replace(/[^\d]/g, "").slice(0, 15) })} />}
         </Input>
       </PrefRow>
-      <PrefRow label="Past statements" hint="Every month is in Earnings & payouts.">
+      <PrefRow label="Past statements" hint="Every month is in Earnings & payouts." alone>
         <Button variant="secondary" onClick={() => navigate("/owner/earnings")}>
           Open Earnings & payouts
         </Button>
@@ -248,46 +245,20 @@ function Statements() {
   );
 }
 
-function Notifications() {
-  const { me } = useOwner();
-  const draft = useOwnerDraft(
-    me.prefs,
-    (prefs) => flow.updateAccount(me.id, { prefs }),
-    "Notification settings saved",
-  );
+function Notifications({ onClose }: { onClose: () => void }) {
+  const { me, act } = useOwner();
   return (
-    <>
-      <PrefRow label="Tell me about" hint="Notifications in the portal are always on." wide>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Notification preferences">
-          <table className="hq-table is-small prefs-table">
-            <thead>
-              <tr>
-                <th scope="col">What</th>
-                <th scope="col">Email</th>
-                <th scope="col">WhatsApp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notePrefs.map(([key, label]) => (
-                <tr key={key}>
-                  <th scope="row">{label}</th>
-                  {(["email", "whatsapp"] as const).map((via) => (
-                    <td key={via}>
-                      <Switch
-                        label={`${label} by ${via === "email" ? "email" : "WhatsApp"}`}
-                        on={draft.draft[key]?.[via] ?? false}
-                        onChange={(on) => draft.set({ [key]: { ...draft.draft[key], [via]: on } })}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </PrefRow>
-      {draft.foot}
-    </>
+    <NotifyPanel
+      topics={ownerTopics}
+      value={notifyFrom(ownerTopics, me.notify)}
+      place="the owner portal"
+      email={me.email}
+      whatsapp={me.phone || "Add your number in Profile"}
+      urgent="Anything urgent in your home, such as a leak, still comes through."
+      onChange={(notify) => act(() => flow.updateAccount(me.id, { notify }))}
+      onBack={() => navigate("/owner/settings", { replace: true })}
+      onClose={onClose}
+    />
   );
 }
 
@@ -400,7 +371,7 @@ function Agreement() {
   const signed = me.app.agreement.signedOn;
   return (
     <>
-      <PrefRow label="Management agreement" hint="What you agreed when you applied.">
+      <PrefRow label="Management agreement" hint="What you agreed when you applied." alone>
         <Facts
           rows={[
             ["Signed by", me.app.agreement.name || me.name],
@@ -415,7 +386,7 @@ function Agreement() {
         </Button>
       </PrefRow>
       <PrefTitle>Leaving</PrefTitle>
-      <PrefRow label="Close my account" hint="Upcoming stays are honoured, then your listings come down and we send a final statement.">
+      <PrefRow label="Close my account" hint="Upcoming stays are honoured, then your listings come down and we send a final statement." alone>
         <Button variant="secondary" onClick={() => navigate("/owner/messages")}>
           Talk to the team
         </Button>

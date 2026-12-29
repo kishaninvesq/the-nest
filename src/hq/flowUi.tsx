@@ -11,7 +11,8 @@ import {
   type ListingStatus,
   type OwnerStatus,
 } from "./flow";
-import { Choose, type Tone } from "./ui";
+import { useHq } from "./store";
+import { Choose, NoDocuments, type Tone } from "./ui";
 
 /* ───────────── Status pills, with what each one means in a tooltip ───────────── */
 export function HintPill({
@@ -154,49 +155,6 @@ export function ListingPreview({
         </>
       )}
     </article>
-  );
-}
-
-/* ───────────── Gross → fees → expenses → net ───────────── */
-export function Waterfall({
-  gross,
-  fees,
-  expenses,
-  net,
-}: {
-  gross: number;
-  fees: number;
-  expenses: number;
-  net: number;
-}) {
-  const max = Math.max(gross, 1);
-  const steps: [string, number, number, string][] = [
-    ["Gross", 0, gross, "is-gross"],
-    ["Fees", gross - fees, fees, "is-cut"],
-    ["Expenses", gross - fees - expenses, expenses, "is-cut"],
-    ["Net", 0, net, "is-net"],
-  ];
-  return (
-    <div className="waterfall">
-      <div className="waterfall-bars" aria-hidden="true">
-        {steps.map(([label, from, size, tone]) => (
-          <span key={label} className="waterfall-col">
-            <i
-              className={tone}
-              style={{ bottom: `${(Math.max(0, from) / max) * 100}%`, height: `${Math.max(1.5, (size / max) * 100)}%` }}
-            />
-          </span>
-        ))}
-      </div>
-      <dl className="waterfall-legend">
-        {steps.map(([label, , size]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{label === "Fees" || label === "Expenses" ? aed(-size) : aed(size)}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
   );
 }
 
@@ -614,6 +572,7 @@ export function OwnerIdViewer({
   missing?: boolean;
   onReveal: (reason: string) => void;
 }) {
+  const { may } = useHq();
   const [reason, setReason] = useState("");
   const [shown, setShown] = useState(false);
   if (missing)
@@ -625,6 +584,7 @@ export function OwnerIdViewer({
         </p>
       </div>
     );
+  if (!may("ids")) return <NoDocuments />;
   return (
     <div className="secure-viewer" data-private>
       <div className="secure-image">

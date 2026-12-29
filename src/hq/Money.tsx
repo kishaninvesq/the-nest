@@ -25,7 +25,7 @@ import {
 } from "./data";
 import { useHq } from "./store";
 import { Kpi } from "./Today";
-import { Card, ChannelMark, Chip, Choose, Confirm, DataTable, Empty, Facts, PageActions, Tabs } from "./ui";
+import { Card, ChannelMark, Chip, Choose, Confirm, DataTable, Drawer, Empty, Facts, PageActions, Tabs } from "./ui";
 import { Dialog } from "../controls";
 
 const tabs = ["Transactions", "Refunds", "Deposit holds", "Channel payouts"] as const;
@@ -33,7 +33,8 @@ const statusTone = { Paid: "success", Due: "warning", Held: "info", Done: "neutr
 const statusIcon = { Paid: "check", Due: "clock", Held: "lock", Done: "check" } as const;
 
 export function Payments() {
-  const { bookings, setOpen, update, showToast } = useHq();
+  const { bookings, setOpen, update, showToast, may } = useHq();
+  const releases = may("bookings.deposits");
   const [tab, setTab] = useState<(typeof tabs)[number]>("Transactions");
   const [releasing, setReleasing] = useState(false);
   // Holds and releases aren't money moving, so they're kept out of transactions.
@@ -201,7 +202,7 @@ export function Payments() {
                 <header>
                   <h2>{name}</h2>
                   <span className="count">{list.length}</span>
-                  {name === "Release due" && dueToday.length > 0 && (
+                  {name === "Release due" && dueToday.length > 0 && releases && (
                     <Button variant="secondary" className="board-action" onClick={() => setReleasing(true)}>
                       Release all due today ({dueToday.length})
                     </Button>
@@ -236,21 +237,23 @@ export function Payments() {
                                       ? "Due tomorrow"
                                       : `Due ${weekday(release)} ${shortDay(release)}`}
                                 </Chip>
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => {
-                                    update(one.ref, { deposit: "released" }, "Released the deposit hold");
-                                    showToast({
-                                      message: `Deposit hold released for ${one.guest}`,
-                                      action: {
-                                        label: "Undo",
-                                        run: () => update(one.ref, { deposit: "held" }, "Undid the release"),
-                                      },
-                                    });
-                                  }}
-                                >
-                                  Release now
-                                </Button>
+                                {releases && (
+                                  <Button
+                                    variant="secondary"
+                                    onClick={() => {
+                                      update(one.ref, { deposit: "released" }, "Released the deposit hold");
+                                      showToast({
+                                        message: `Deposit hold released for ${one.guest}`,
+                                        action: {
+                                          label: "Undo",
+                                          run: () => update(one.ref, { deposit: "held" }, "Undid the release"),
+                                        },
+                                      });
+                                    }}
+                                  >
+                                    Release now
+                                  </Button>
+                                )}
                               </>
                             ) : (
                               <Chip tone={one.deposit === "partly" ? "warning" : "success"} icon="check">
@@ -461,7 +464,8 @@ function OwnerDetail({ owner }: { owner: Owner }) {
 }
 
 export function Owners({ id }: { id?: string }) {
-  const { bookings, expenses, record, showToast } = useHq();
+  const { bookings, expenses, record, showToast, may, opens } = useHq();
+  const approves = may("payouts.approve");
   const [back, setBack] = useState("1");
   const [progress, setProgress] = useState<Record<string, Step>>({});
   const [preview, setPreview] = useState<Owner | null>(null);
@@ -503,29 +507,31 @@ export function Owners({ id }: { id?: string }) {
             <b style={{ width: `${(rows.filter(({ step }) => step !== "Draft").length / rows.length) * 100}%` }} />
           </i>
         </div>
-        <PageActions>
-          <span className="why-disabled">
-            <Button
-              disabled={!ready.length}
-              aria-describedby="payout-why"
-              onClick={() => setPaying("check")}
-            >
-              {ready.length ? `Run ${plural(ready.length, "payout")} (${aed(total)})` : "Run payouts"}
-            </Button>
-            {!ready.length && (
-              <small id="payout-why">
-                Approve and send {plural(rows.length, "statement")} first
-              </small>
-            )}
-          </span>
-        </PageActions>
+        {may("payouts.pay") && (
+          <PageActions>
+            <span className="why-disabled">
+              <Button
+                disabled={!ready.length}
+                aria-describedby="payout-why"
+                onClick={() => setPaying("check")}
+              >
+                {ready.length ? `Run ${plural(ready.length, "payout")} (${aed(total)})` : "Run payouts"}
+              </Button>
+              {!ready.length && (
+                <small id="payout-why">
+                  {approves ? "Approve and send" : "Someone has to approve and send"} {plural(rows.length, "statement")} first
+                </small>
+              )}
+            </span>
+          </PageActions>
+        )}
       </div>
       <DataTable<(typeof rows)[number]>
         caption="Owner statements"
         file="nest-statements"
         rows={rows}
         id={({ owner }) => owner.id}
-        onOpen={({ owner }) => navigate(`/hq/owners/${owner.id}/payouts`)}
+        onOpen={opens("owners") ? ({ owner }) => navigate(`/hq/owners/${owner.id}/payouts`) : undefined}
         openLabel={({ owner }) => owner.name}
         columns={[
           {
@@ -589,9 +595,9 @@ export function Owners({ id }: { id?: string }) {
             key: "act",
             label: "",
             cell: ({ owner, step }) =>
-              step === "Draft" ? (
+              step === "Draft" || !approves ? (
                 <Button variant="secondary" onClick={() => setPreview(owner)}>
-                  Review
+                  {approves ? "Review" : "View"}
                 </Button>
               ) : step === "Approved" ? (
                 <Button
@@ -608,11 +614,22 @@ export function Owners({ id }: { id?: string }) {
         ]}
       />
       <p className="card-note">
-        Review and approve each statement, send it to the owner, then run the payouts together.
+        {approves
+          ? "Review and approve each statement, send it to the owner, then run the payouts together."
+          : "Each statement is approved and sent to its owner before the payouts run together."}
       </p>
-      {preview && (
+      {preview && !approves && (
+        <Drawer title={`Statement: ${preview.name}`} icon="document" onClose={() => setPreview(null)}>
+          <StatementSheet
+            owner={preview}
+            statement={statementFor(bookings, preview, Number(back), expenses)}
+          />
+        </Drawer>
+      )}
+      {preview && approves && (
         <Confirm
-          title="Review statement"
+          panel="document"
+          title={`Statement: ${preview.name}`}
           action="Approve"
           onClose={() => setPreview(null)}
           onConfirm={() => {

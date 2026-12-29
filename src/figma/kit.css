@@ -1,0 +1,149 @@
+/* The component page at /figma. Every name starts with "kit-". */
+.kit {
+  width: 1440px;
+  margin: 0 auto;
+}
+.kit-intro {
+  padding: 48px 64px;
+}
+.kit-intro h1 {
+  font-size: 40px;
+}
+.kit-intro > p {
+  max-width: 640px;
+  margin-top: 8px;
+}
+.kit-guide {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.6fr;
+  gap: 32px;
+  margin-top: 32px;
+}
+.kit-guide h2 {
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+.kit-guide a {
+  display: inline-block;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.kit-saves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.hq.kit-board {
+  display: block;
+  height: auto;
+  min-height: 0;
+  padding: 64px;
+  overflow: visible;
+  background: var(--bg-app);
+}
+.kit-board > h1 {
+  font-size: 40px;
+}
+.kit-shelf {
+  margin-top: 56px;
+}
+.kit-shelf > h2 {
+  margin-bottom: 20px;
+  font-size: 22px;
+}
+.kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px 24px;
+}
+.kit-set {
+  display: flex;
+  gap: 24px;
+  width: calc(50% - 12px);
+}
+.kit-cell.is-wide {
+  width: calc((100% - 48px) / 3);
+}
+.kit-full {
+  width: 100%;
+}
+.hq .kit-name {
+  margin-bottom: 8px;
+  color: var(--t3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.kit-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kit-colours {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 20px 16px;
+  width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+}
+.kit-colours i {
+  display: block;
+  height: 64px;
+  margin-bottom: 8px;
+  border: 1px solid var(--g-edge);
+  border-radius: 14px;
+}
+.kit-colours :is(strong, span) {
+  display: block;
+}
+.kit-colours span {
+  color: var(--t3);
+}
+.kit-types {
+  display: grid;
+  gap: 20px;
+}
+.kit-type {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  align-items: center;
+}
+.hq .kit-ground {
+  display: block;
+  height: 260px;
+  min-height: 0;
+  border-radius: 20px;
+}
+.kit-ground.is-lined {
+  border: 1px solid var(--g-edge);
+}
+.hq .kit-ground.is-tall {
+  height: 560px;
+}
+.kit-ground.is-sky {
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-high) 34%, var(--sky-low) 66%, var(--sky-foot));
+}
+/* These float over a page in the product. Here they stand in the row. */
+.hq.kit-board :is(.menu-panel, .inspector, .toast, .hq-sidebar) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  animation: none;
+}
+.hq.kit-board .drawer-body {
+  container-type: inline-size;
+  flex: none;
+  overflow: visible;
+}
+.hq .owner-root.kit-full {
+  height: auto;
+  min-height: 0;
+}
+.kit .street-in {
+  padding-inline: 32px;
+}
