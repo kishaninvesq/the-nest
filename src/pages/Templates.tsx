@@ -96,7 +96,7 @@ export default function Templates() {
   const values = content === contents[0] ? sample : tags;
   return (
     <BrowsePage className="shell templates-page" newsletter={false}>
-      <PageHead intro="Five emails and three WhatsApp messages, for approval and for whoever sets up the sending.">
+      <PageHead intro="Six emails and three WhatsApp messages, for approval and for whoever sets up the sending.">
         Message <strong>templates</strong>
       </PageHead>
       <p className="section-note">

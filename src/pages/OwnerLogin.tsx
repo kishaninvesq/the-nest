@@ -11,7 +11,8 @@ export default function OwnerLogin() {
   const [way, setWay] = useState<(typeof ways)[number]>(
     previewState() === "code" ? ways[1] : ways[0],
   );
-  const [email, setEmail] = useState("");
+  // Carried over from the forgot password pages, so the owner needn’t type it again.
+  const [email, setEmail] = useState(() => sessionStorage.getItem("nest-owner-email") ?? "");
   const [password, setPassword] = useState("");
   const [shown, setShown] = useState(false);
   const [tries, setTries] = useState(previewState() === "locked" ? 5 : 0);
@@ -28,8 +29,8 @@ export default function OwnerLogin() {
     navigate("/owner");
   };
   const findByEmail = async () => {
-    const { readFlow } = await import("../hq/flow");
-    return readFlow().accounts.find((one) => one.email.toLowerCase() === email.trim().toLowerCase());
+    const { isInvited, readFlow } = await import("../hq/flow");
+    return readFlow().accounts.find((one) => !isInvited(one) && one.email.toLowerCase() === email.trim().toLowerCase());
   };
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -89,6 +90,9 @@ export default function OwnerLogin() {
                 />
               ) : (
                 <form noValidate onSubmit={submit}>
+                  {previewState() === "reset" && !tries && way === ways[0] && (
+                    <Notice tone="success" title="Password changed. Sign in with your new password." />
+                  )}
                   {tries > 0 && way === ways[0] && (
                     <Notice
                       tone="error"
@@ -132,9 +136,13 @@ export default function OwnerLogin() {
                     </div>
                   )}
                   {way === ways[0] && (
-                    <button type="button" className="edit-link" onClick={() => setWay(ways[1])}>
+                    <Link
+                      to="/owner-login/forgot"
+                      className="edit-link"
+                      onClick={() => sessionStorage.setItem("nest-owner-email", email.trim())}
+                    >
                       Forgot password?
-                    </button>
+                    </Link>
                   )}
                   <Button type="submit" className="btn-wide" disabled={locked && way === ways[0]}>
                     {way === ways[0] ? "Sign in" : "Send me a code"}

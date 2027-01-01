@@ -8,6 +8,12 @@
 .signup-lead {
   color: var(--text-secondary);
 }
+/* What to have ready, for an owner who was invited */
+.notice .invite-papers {
+  margin-block: 4px 8px;
+  padding-inline-start: 18px;
+  list-style: disc;
+}
 .signup-progress {
   display: grid;
   gap: 8px;
@@ -213,4 +219,65 @@
   .signup-page .login-photo {
     min-height: 220px;
   }
+}
+
+/* Forgot password: the round icon over a heading, and the reset email shown in a dialog. */
+.reset-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--tone, var(--text-brand));
+  background: var(--tone-bg, var(--gold-100));
+}
+.login-form a.edit-link {
+  display: inline-flex;
+  align-items: center;
+}
+.inline-button {
+  color: var(--text-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.inline-button:hover {
+  color: var(--text-primary);
+}
+.email-dialog {
+  width: min(680px, calc(100% - 32px));
+}
+.email-dialog .dialog-inner {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.email-dialog .dialog-heading {
+  margin: 0;
+}
+.email-meta {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.email-meta div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+}
+.email-meta dt {
+  color: var(--text-secondary);
+}
+.email-meta dd {
+  overflow-wrap: anywhere;
+}
+.email-dialog iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: #f4f0ea;
+}
+.email-dialog .field-hint {
+  margin: 0;
 }

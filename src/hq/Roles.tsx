@@ -58,6 +58,7 @@ import {
   Split,
   Switch,
   Tabs,
+  useGuard,
   useRoomy,
 } from "./ui";
 
@@ -674,17 +675,6 @@ function Gone({ what, onClose }: { what: string; onClose: () => void }) {
   );
 }
 
-/** Asks before unsaved changes are lost. */
-function useGuard(dirty: boolean) {
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const guard = (run: () => void) => (dirty ? setLeaving(() => run) : run());
-  const ask = leaving && (
-    <Confirm title="Leave without saving?" action="Leave" keep="Keep editing" onClose={() => setLeaving(null)} onConfirm={leaving}>
-      <p>The changes you made here are not saved yet.</p>
-    </Confirm>
-  );
-  return { guard, ask };
-}
 const changeWords = ({ added, removed }: { added: string[]; removed: string[] }) =>
   [added.length && `${added.length} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(", ") || "New name or description";
 
@@ -1067,68 +1057,86 @@ function Rights({ value, standard, onChange }: { value: Reach; standard?: RoleIn
         </div>
       )}
       <div className="rights-floors">
-        {floors.map((floor) => (
-          <section key={floor.key} className="card">
-            <table className="rights">
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <h3 id={`floor-${floor.key}`} tabIndex={-1}>
-                      {floor.name}
-                    </h3>
-                  </th>
-                  {columns.map((column) => (
-                    <th key={column} scope="col">
-                      {columnLooks[column][0]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {floor.areas.map((area) => (
-                  <ScreenRows key={area.path} area={area} value={value} onChange={onChange} />
-                ))}
-                {floor.areas.some(({ path }) => path === "settings") && (
-                  <tr>
-                    <th scope="row">
-                      <ScreenName icon="lock" level="none" name="Roles & permissions" about="So nobody can raise their own access." />
-                    </th>
-                    <td colSpan={columns.length} className="rights-locked">
-                      Super admins only
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </section>
+        {stacks.map((stack, at) => (
+          <div key={at} className="rights-stack">
+            {stack.map((floor) => (
+              <section key={floor.key} className="card">
+                <table className="rights">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <h3 id={`floor-${floor.key}`} tabIndex={-1}>
+                          {floor.name}
+                        </h3>
+                      </th>
+                      {columns.map((column) => (
+                        <th key={column} scope="col">
+                          {columnLooks[column][0]}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {floor.areas.map((area) => (
+                      <ScreenRows key={area.path} area={area} value={value} onChange={onChange} />
+                    ))}
+                    {floor.areas.some(({ path }) => path === "settings") && (
+                      <tr>
+                        <th scope="row">
+                          <ScreenName icon="lock" level="none" name="Roles & permissions" about="So nobody can raise their own access." />
+                        </th>
+                        <td colSpan={columns.length} className="rights-locked">
+                          Super admins only
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </section>
+            ))}
+            {at === stacks.length - 1 && (
+              <section className="card" aria-labelledby="floor-sensitive">
+                <h3 id="floor-sensitive">Sensitive information</h3>
+                <ul className="rights-secrets">
+                  {secrets.map(({ key, label, about, icon }) => {
+                    const on = has(value, key);
+                    return (
+                      <li key={key}>
+                        <ScreenName icon={icon} level={on ? "full" : "none"} name={label} about={about} />
+                        {onChange ? <Switch label={label} on={on} onChange={(next) => switchOne(key, next)} /> : <Mark column="more" label={label} on={on} />}
+                        {key === "ids" && blind.length > 0 && (
+                          <p className="permission-hint">
+                            <Icon name="alert" size={14} />
+                            <span>
+                              They approve {blind.length > 1 ? "guests and owners" : blind[0] === "owners.approve" ? "owners" : "guest IDs"}, but can’t
+                              open the documents.
+                            </span>
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+          </div>
         ))}
-        <section className="card" aria-labelledby="floor-sensitive">
-          <h3 id="floor-sensitive">Sensitive information</h3>
-          <ul className="rights-secrets">
-            {secrets.map(({ key, label, about, icon }) => {
-              const on = has(value, key);
-              return (
-                <li key={key}>
-                  <ScreenName icon={icon} level={on ? "full" : "none"} name={label} about={about} />
-                  {onChange ? <Switch label={label} on={on} onChange={(next) => switchOne(key, next)} /> : <Mark column="more" label={label} on={on} />}
-                  {key === "ids" && blind.length > 0 && (
-                    <p className="permission-hint">
-                      <Icon name="alert" size={14} />
-                      <span>
-                        They approve {blind.length > 1 ? "guests and owners" : blind[0] === "owners.approve" ? "owners" : "guest IDs"}, but can’t
-                        open the documents.
-                      </span>
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
       </div>
     </div>
   );
 }
+/**
+ * The floors in two stacks, cut where the rows come closest to even, with Sensitive information closing the
+ * second. Real stacks rather than CSS columns: a card never hops columns when a tick adds a row, and a
+ * captured design (Figma) keeps both columns.
+ */
+const stacks = (() => {
+  const half = (floors.reduce((sum, { areas }) => sum + areas.length, 0) + secrets.length) / 2;
+  let rows = 0;
+  let cut = 0;
+  while (cut < floors.length && Math.abs(rows + floors[cut].areas.length - half) < Math.abs(rows - half)) rows += floors[cut++].areas.length;
+  return [floors.slice(0, cut), floors.slice(cut)];
+})();
 const ScreenName = ({ icon, level, name, about }: { icon: IconName; level: Level; name: string; about: string }) => (
   <span className="screen-name">
     <span className={`permission-icon is-${level}`} aria-hidden="true">

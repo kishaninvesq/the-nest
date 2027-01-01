@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { flow } from "../hq/flow";
+import { flow, paperBy, paperName, papersOf, readFlow, type PaperBy } from "../hq/flow";
 import { ErrorSummary, Field, Notice, TextField, type Errors } from "../journey";
 import { Button, Photo, Wordmark } from "../nest";
 import { Link, navigate } from "../router";
@@ -12,11 +12,17 @@ const journey = ["Your account", "Verify", "Application", "Decision"];
 /** Step 1 and 2 of 4: an owner account, checked with a code. The application follows in the portal. */
 export default function SignUp() {
   const query = new URLSearchParams(window.location.search);
-  const invited = query.get("name") ?? "";
+  const token = query.get("invite") ?? "";
+  // What the team prepared, if this link came from an invite on this device.
+  const [found] = useState(() => readFlow().accounts.find((one) => one.invite?.token === token));
+  const used = !!found?.invite?.joined;
+  const invite = used ? undefined : found;
+  const invited = used ? "" : (invite?.name ?? query.get("name") ?? "");
+  const papers = (by: PaperBy) => (invite ? papersOf(invite.app).filter(({ key }) => paperBy(invite.app, key) === by).map(({ key }) => paperName(invite.app, key)) : []);
   const [name, setName] = useState(invited);
-  const [email, setEmail] = useState("");
-  const [dial, setDial] = useState("+971");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(invite?.email ?? "");
+  const [dial, setDial] = useState(() => codes.find((code) => invite?.phone.startsWith(code)) ?? "+971");
+  const [phone, setPhone] = useState(() => (invite?.phone ?? "").replace(codes.find((code) => invite?.phone.startsWith(code)) ?? "", "").trim());
   const [way, setWay] = useState<(typeof ways)[number]>(ways[0]);
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
@@ -69,7 +75,24 @@ export default function SignUp() {
                 save and come back.
               </p>
               {invited && (
-                <Notice tone="success" title={`Welcome, ${invited.split(" ")[0]}. The team invited you.`} />
+                <Notice tone="success" title={`Welcome, ${invited.split(" ")[0]}. The team invited you.`}>
+                  {papers("owner").length > 0 && (
+                    <>
+                      Have these ready for your application:
+                      <ul className="invite-papers">
+                        {papers("owner").map((one) => (
+                          <li key={one}>{one}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {papers("team").length > 0 && <p>We already added: {papers("team").join(", ")}. You can check it after you sign up.</p>}
+                </Notice>
+              )}
+              {used && (
+                <Notice tone="warning" title="This invite was already used." action={<Link to="/owner-login">Sign in</Link>}>
+                  Sign in to carry on with your application.
+                </Notice>
               )}
               <form noValidate onSubmit={submit}>
                 <ErrorSummary errors={errors} attempt={attempt} />
@@ -122,7 +145,7 @@ export default function SignUp() {
                 key={via}
                 sentTo={via === "Email" ? email.trim() : `${dial} ${phone}`}
                 onDone={() => {
-                  flow.signUp({ name: name.trim(), email: email.trim(), phone: `${dial} ${phone}` });
+                  flow.signUp({ name: name.trim(), email: email.trim(), phone: `${dial} ${phone}` }, token);
                   navigate("/owner/apply/about");
                 }}
               />

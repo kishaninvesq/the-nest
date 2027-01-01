@@ -138,6 +138,10 @@ export const modeHint: Record<Mode, string> = {
   "Self-managed": "The owner sets prices, minimum stays and blocks dates.",
 };
 export type StepKey = "about" | "identity" | "property" | "payout" | "agreement" | "review";
+/** The papers an invite can ask for. */
+export type PaperKey = "identity" | "licence" | "bank" | "deed" | "permit";
+/** Who adds one: the owner before they apply, the team with the invite, or nobody yet. */
+export type PaperBy = "owner" | "team" | "later";
 export type Application = {
   about: {
     type: "Individual" | "Company";
@@ -148,9 +152,21 @@ export type Application = {
     licence: string;
   };
   identity: { kind: "Emirates ID" | "Passport"; front: string; back: string; passport: string };
-  property: { units: string; areas: string; rented: string; furnished: string };
+  /** The deed and the permit are only here when an invite asked for them. They move on to the first listing. */
+  property: { units: string; areas: string; rented: string; furnished: string; deed?: string; permit?: string };
   payout: { bank: string; holder: string; iban: string; currency: string; later: boolean };
   agreement: { name: string; agreed: boolean; signedOn?: number };
+  /** What the team settled in the invite. Missing for owners who signed up by themselves. */
+  papers?: Partial<Record<PaperKey, PaperBy>>;
+};
+export type OwnerInvite = {
+  token: string;
+  via: "Email" | "WhatsApp";
+  by: string;
+  /** The date it was sent, as a date field has it. */
+  on: string;
+  /** They opened the link and have an account now. */
+  joined?: boolean;
 };
 export type InfoRequest = { items: string[]; message: string; step: StepKey; day: number; done?: boolean };
 export type OwnerAccount = {
@@ -175,6 +191,7 @@ export type OwnerAccount = {
   /** What the owner chose in Notification settings. Missing until they change something. */
   notify?: Notify;
   coOwners: { name: string; email: string }[];
+  invite?: OwnerInvite;
 };
 export type ListingPhoto = { id: string; src: string; caption: string; alt: string; hint?: string };
 export type ListingContent = {
@@ -384,36 +401,72 @@ export const appSteps: [StepKey, string][] = [
   ["agreement", "Agreement"],
   ["review", "Review & submit"],
 ];
+/** The papers, in the order an invite lists them. */
+export const papers: {
+  key: PaperKey;
+  name: string;
+  about: string;
+  icon: IconName;
+  step: StepKey;
+  /** Until when it can wait. Papers without this are always needed to apply. */
+  later?: string;
+}[] = [
+  { key: "identity", name: "Emirates ID or passport", about: "Front and back, or the passport photo page.", icon: "pass", step: "identity" },
+  { key: "licence", name: "Trade licence", about: "Shows that the company can own and let the home.", icon: "document", step: "about" },
+  { key: "bank", name: "Bank details and IBAN", about: "Where their monthly payout goes.", icon: "wallet", step: "payout", later: "Can wait until their first payout." },
+  { key: "deed", name: "Title deed", about: "Or the tenancy contract with the landlord’s NOC.", icon: "home", step: "property", later: "Can wait until they list the home." },
+  { key: "permit", name: "DET permit", about: "The holiday home permit, if the home already has one.", icon: "shield", step: "property", later: "Can wait until they list the home." },
+];
+/** A trade licence only makes sense for a company. */
+export const papersOf = ({ about }: Application) => papers.filter(({ key }) => key !== "licence" || about.type === "Company");
+export const paperBy = ({ papers: chosen }: Application, key: PaperKey): PaperBy =>
+  chosen?.[key] ?? (key === "deed" || key === "permit" ? "later" : "owner");
+/** Once the team has added an ID, it is one or the other. */
+export const paperName = (app: Application, key: PaperKey) =>
+  key === "identity" && paperBy(app, key) === "team" ? app.identity.kind : papers.find((one) => one.key === key)!.name;
+export const isIban = (iban: string) => /^AE\d{21}$/.test(iban.replace(/\s/g, ""));
+const unmet = (list: [boolean, string][]) => list.filter(([ok]) => !ok).map(([, what]) => what);
+/** What is still missing from one paper, whoever adds it. */
+export function paperGaps({ about, identity, property, payout }: Application, key: PaperKey): string[] {
+  if (key === "licence") return unmet([[!!about.licence, "Trade licence"]]);
+  if (key === "deed") return unmet([[!!property.deed, "Title deed, or tenancy contract and NOC"]]);
+  if (key === "permit") return unmet([[!!property.permit, "DET permit"]]);
+  if (key === "bank")
+    return unmet([
+      [!!payout.bank.trim(), "Bank name"],
+      [!!payout.holder.trim(), "Account holder"],
+      [isIban(payout.iban), "A UAE IBAN (AE + 21 digits)"],
+    ]);
+  return unmet(
+    identity.kind === "Emirates ID"
+      ? [
+          [!!identity.front, "Front of your Emirates ID"],
+          [!!identity.back, "Back of your Emirates ID"],
+        ]
+      : [[!!identity.passport, "Passport photo page"]],
+  );
+}
 export function appGaps(app: Application): Record<StepKey, string[]> {
-  const { about, identity, property, payout, agreement } = app;
-  const gaps = (list: [boolean, string][]) => list.filter(([ok]) => !ok).map(([, what]) => what);
+  const { about, property, payout, agreement } = app;
   return {
-    about: gaps([
-      [!!about.legalName.trim(), "Your name as on your ID"],
-      [!!about.nationality, "Nationality"],
-      [about.type === "Individual" || !!about.company.trim(), "Company name"],
-      [about.type === "Individual" || !!about.licence, "Trade licence"],
-    ]),
-    identity: gaps(
-      identity.kind === "Emirates ID"
-        ? [
-            [!!identity.front, "Front of your Emirates ID"],
-            [!!identity.back, "Back of your Emirates ID"],
-          ]
-        : [[!!identity.passport, "Passport photo page"]],
-    ),
-    property: gaps([
-      [!!property.units, "How many units"],
-      [!!property.areas.trim(), "Buildings or areas"],
-    ]),
-    payout: payout.later
-      ? []
-      : gaps([
-          [!!payout.bank.trim(), "Bank name"],
-          [!!payout.holder.trim(), "Account holder"],
-          [/^AE\d{21}$/.test(payout.iban.replace(/\s/g, "")), "A UAE IBAN (AE + 21 digits)"],
-        ]),
-    agreement: gaps([
+    about: [
+      ...unmet([
+        [!!about.legalName.trim(), "Your name as on your ID"],
+        [!!about.nationality, "Nationality"],
+        [about.type === "Individual" || !!about.company.trim(), "Company name"],
+      ]),
+      ...(about.type === "Company" ? paperGaps(app, "licence") : []),
+    ],
+    identity: paperGaps(app, "identity"),
+    property: [
+      ...unmet([
+        [!!property.units, "How many units"],
+        [!!property.areas.trim(), "Buildings or areas"],
+      ]),
+      ...(["deed", "permit"] as const).flatMap((key) => (paperBy(app, key) === "later" ? [] : paperGaps(app, key))),
+    ],
+    payout: payout.later ? [] : paperGaps(app, "bank"),
+    agreement: unmet([
       [agreement.agreed, "Tick to agree"],
       [!!agreement.name.trim(), "Type your name to sign"],
     ]),
@@ -472,7 +525,7 @@ const ibans: Record<string, string> = {
   o4: "AE980400000887766559052",
   o5: "AE330230000001122331368",
 };
-const blankApp = (name = ""): Application => ({
+export const blankApp = (name = ""): Application => ({
   about: { type: "Individual", legalName: name, nationality: "", language: "English", company: "", licence: "" },
   identity: { kind: "Emirates ID", front: "", back: "", passport: "" },
   property: { units: "", areas: "", rented: "No", furnished: "Yes" },
@@ -1095,22 +1148,22 @@ const titleOf = (listing: Listing) => listing.content.title || "Untitled listing
 export const flow = {
   reset: () => commit(seed()),
   signIn: (id: string | null) => set(() => ({ session: id })),
-  signUp(details: { name: string; email: string; phone: string }) {
-    const id = uid("ow");
-    const fresh = account({
-      id,
-      name: details.name,
-      email: details.email,
-      phone: details.phone,
-      status: "Applied",
-      submitted: false,
-      country: "",
-      app: blankApp(details.name),
-    });
+  /** With an invite, the account the team prepared becomes theirs, papers and all. */
+  signUp(details: { name: string; email: string; phone: string }, token = "") {
+    const invited = state.accounts.find((one) => isInvited(one) && one.invite?.token === token);
+    const id = invited?.id ?? uid("ow");
+    const fresh: OwnerAccount = invited
+      ? {
+          ...invited,
+          ...details,
+          app: { ...invited.app, about: { ...invited.app.about, legalName: details.name } },
+          invite: { ...invited.invite!, joined: true },
+        }
+      : account({ id, ...details, status: "Applied", submitted: false, country: "", app: blankApp(details.name) });
     set((now) => ({
-      accounts: [...now.accounts, fresh],
+      accounts: invited ? patchAccount(id, fresh) : [...now.accounts, fresh],
       session: id,
-      activity: [log(id, details.name, "Created an owner account"), ...now.activity],
+      activity: [log(id, details.name, invited ? "Accepted the invite and created an owner account" : "Created an owner account"), ...now.activity],
     }));
     return id;
   },
@@ -1255,10 +1308,13 @@ export const flow = {
   },
   createListing(ownerId: string, who: string) {
     const id = uid("l");
+    // A deed or permit sent with the application belongs to their first home, so nobody uploads it twice.
+    const sent = state.listings.some((one) => one.ownerId === ownerId) ? undefined : accountOf(ownerId)?.app.property;
+    const content = { ...blankContent(), deedFile: sent?.deed ?? "", permitFile: sent?.permit ?? "" };
     set((now) => ({
       listings: [
         ...now.listings,
-        { id, ownerId, status: "Draft", content: blankContent(), comments: [], savedAt: Date.now(), overrides: {} },
+        { id, ownerId, status: "Draft", content, comments: [], savedAt: Date.now(), overrides: {} },
       ],
       activity: [log(ownerId, who, "Started a new listing"), ...now.activity],
     }));
@@ -1510,14 +1566,55 @@ export const flow = {
     }));
   },
   log: (ownerId: string, who: string, what: string) => set((now) => ({ activity: [log(ownerId, who, what), ...now.activity] })),
-  invite(name: string, via: "Email" | "WhatsApp", who: string) {
-    const link = `/owner/sign-up?invite=${Math.random().toString(36).slice(2, 8)}&name=${encodeURIComponent(name)}`;
-    set((now) => ({ activity: [log("", who, `Invited ${name} by ${via.toLowerCase()}`), ...now.activity] }));
-    return link;
+  /** Prepares an account with what the team already has. It waits until the owner opens the link. */
+  invite({ name, via, contact, app }: { name: string; via: OwnerInvite["via"]; contact: string; app: Application }, who: string) {
+    const id = uid("ow");
+    const token = [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const added = papersOf(app).filter(({ key }) => paperBy(app, key) === "team");
+    const invited = account({
+      id,
+      name,
+      email: via === "Email" ? contact : "",
+      phone: via === "WhatsApp" ? contact : "",
+      status: "Applied",
+      submitted: false,
+      country: "",
+      app,
+      invite: { token, via, by: who, on: inputDay(0) },
+    });
+    set((now) => ({
+      accounts: [...now.accounts, invited],
+      activity: [
+        log(id, who, `Invited ${name} by ${viaWord(via)}${added.length ? `. Added for them: ${added.map(({ key }) => paperName(app, key)).join(", ")}` : ""}`),
+        ...now.activity,
+      ],
+    }));
+    return id;
+  },
+  /** Stops the link and removes what was added with it. What comes back undoes it. */
+  cancelInvite(id: string, who: string) {
+    const one = accountOf(id);
+    if (!one || !isInvited(one)) return () => {};
+    set((now) => ({
+      accounts: now.accounts.filter((other) => other.id !== id),
+      activity: [log(id, who, `Cancelled the invite for ${one.name}`), ...now.activity],
+    }));
+    return () =>
+      set((now) => ({
+        accounts: [...now.accounts, one],
+        activity: [log(id, who, `Restored the invite for ${one.name}`), ...now.activity],
+      }));
   },
 };
 
 /* ───────────── Reading helpers ───────────── */
+/** Sent a link and not opened it yet, so there is nobody to sign in as. */
+export const isInvited = (one: OwnerAccount) => !!one.invite && !one.invite.joined;
+/** Invited by the team and not applied yet, whether or not they have started. */
+export const isJoining = (one: OwnerAccount) => !!one.invite && !one.submitted;
+export const viaWord = (via: OwnerInvite["via"]) => (via === "Email" ? "email" : via);
+/** The name rides along, so the page can greet them on a device that doesn't have this sample data. */
+export const inviteLink = (one: OwnerAccount) => `/owner/sign-up?invite=${one.invite?.token}&name=${encodeURIComponent(one.name)}`;
 export const listingsOf = (s: FlowState, ownerId: string) => s.listings.filter((one) => one.ownerId === ownerId);
 export const accountById = (s: FlowState, id: string) => s.accounts.find((one) => one.id === id);
 export const listingById = (s: FlowState, id: string) => s.listings.find((one) => one.id === id);

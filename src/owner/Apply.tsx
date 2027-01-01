@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { appGaps, appSteps, firstName, flow, maskIban, type Application, type StepKey } from "../hq/flow";
-import { CheckLine, FileField, OwnerPill, SavedNote, StepRail } from "../hq/flowUi";
+import { appGaps, appSteps, firstName, flow, maskIban, paperBy, paperGaps, paperName, papersOf, type Application, type StepKey } from "../hq/flow";
+import { CheckLine, FileField, IbanField, OwnerPill, SavedNote, StepRail } from "../hq/flowUi";
 import { lens } from "../hq/glass";
 import { Card, Choose, Input } from "../hq/ui";
 import { Button, Icon } from "../nest";
@@ -122,6 +122,11 @@ export function ApplicationWizard({ step: asked }: { step?: string }) {
     go(steps[at + 1]);
   };
   const left = steps.filter((key) => key !== "review" && gaps[key].length);
+  const added = papersOf(app)
+    .filter((one) => one.step === step && paperBy(app, one.key) === "team" && !paperGaps(app, one.key).length)
+    .map(({ key }) => paperName(app, key));
+  /** The team can ask for bank details with the application. Otherwise they can wait. */
+  const bankCanWait = !app.papers?.bank || app.papers.bank === "later";
   const about = app.about;
   const set = <K extends keyof Application>(part: K, patch: Partial<Application[K]>) =>
     change((now) => ({ ...now, [part]: { ...now[part], ...patch } }));
@@ -173,7 +178,7 @@ export function ApplicationWizard({ step: asked }: { step?: string }) {
               Back
             </Button>
           )}
-          {step === "payout" && !app.payout.later && (
+          {step === "payout" && !app.payout.later && bankCanWait && (
             <Button variant="ghost" onClick={() => (set("payout", { later: true }), go("agreement"))}>
               Add later
             </Button>
@@ -207,6 +212,12 @@ export function ApplicationWizard({ step: asked }: { step?: string }) {
             <p>{request.message}</p>
           </div>
         </div>
+      )}
+      {added.length > 0 && (
+        <p className="inline-note tone-info">
+          <Icon name="info" size={16} />
+          We added {added.length > 1 ? "these" : "this"} for you: {added.join(", ")}. Check {added.length > 1 ? "they’re" : "it’s"} right before you go on.
+        </p>
       )}
       <StepErrors gaps={gaps[step]} shown={tried} />
       {step === "about" && (
@@ -280,6 +291,10 @@ export function ApplicationWizard({ step: asked }: { step?: string }) {
             <Choose label="Is it rented out now?" value={app.property.rented} options={["No", "Yes, long lease", "Yes, holiday let"]} onChange={(rented) => set("property", { rented })} />
             <Choose label="Is it furnished?" value={app.property.furnished} options={["Yes", "Partly", "No"]} onChange={(furnished) => set("property", { furnished })} />
           </div>
+          {paperBy(app, "deed") !== "later" && (
+            <FileField label="Title deed" required value={app.property.deed ?? ""} onChange={(deed) => set("property", { deed })} hint="Or your tenancy contract with the landlord’s NOC" />
+          )}
+          {paperBy(app, "permit") !== "later" && <FileField label="DET permit" required value={app.property.permit ?? ""} onChange={(permit) => set("property", { permit })} />}
         </div>
       )}
       {step === "payout" && (
@@ -288,7 +303,7 @@ export function ApplicationWizard({ step: asked }: { step?: string }) {
             <div className="request-card tone-info">
               <Icon name="info" size={18} />
               <div>
-                <strong>You chose to add these later.</strong>
+                <strong>{app.papers?.bank === "later" ? "You can add these later." : "You chose to add these later."}</strong>
                 <p>We need them before your first payout.</p>
                 <Button variant="secondary" onClick={() => set("payout", { later: false })}>
                   Add them now
@@ -380,41 +395,11 @@ const summaryOf = (app: Application, key: StepKey) =>
   ({
     about: `${app.about.legalName}${app.about.type === "Company" ? `, ${app.about.company}` : ""} · ${app.about.nationality} · ${app.about.language}`,
     identity: app.identity.kind === "Emirates ID" ? "Emirates ID, front and back" : "Passport photo page",
-    property: `${app.property.units} unit(s) in ${app.property.areas}`,
+    property: [`${app.property.units} unit(s) in ${app.property.areas}`, app.property.deed && "title deed", app.property.permit && "DET permit"].filter(Boolean).join(" · "),
     payout: app.payout.later ? "To add before the first payout" : `${app.payout.bank} · ${maskIban(app.payout.iban)}`,
     agreement: `Signed by ${app.agreement.name}`,
     review: "",
   })[key];
-
-/** Masked once it's saved and you move on; shown again while you edit it. */
-function IbanField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const [editing, setEditing] = useState(!value);
-  const ok = /^AE\d{21}$/.test(value.replace(/\s/g, ""));
-  return (
-    <Input label="IBAN" hint={ok ? "Looks right." : "A UAE IBAN starts with AE and has 23 characters."}>
-      {(id) =>
-        editing ? (
-          <input
-            id={id}
-            value={value}
-            autoComplete="off"
-            spellCheck={false}
-            inputMode="text"
-            onChange={(event) => onChange(event.target.value.toUpperCase())}
-            onBlur={() => ok && setEditing(false)}
-          />
-        ) : (
-          <div className="masked-field">
-            <output id={id}>{maskIban(value)}</output>
-            <Button variant="ghost" onClick={() => setEditing(true)}>
-              Change
-            </Button>
-          </div>
-        )
-      }
-    </Input>
-  );
-}
 
 /** Home before approval: where the application is, and the one thing to do next. */
 export function StatusHome() {

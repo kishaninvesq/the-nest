@@ -14,6 +14,7 @@ import { About, CancellationPolicy, HouseRules, Legal } from "./pages/Info";
 import ListYourProperty from "./pages/ListYourProperty";
 import ManageBooking from "./pages/ManageBooking";
 import OwnerLogin from "./pages/OwnerLogin";
+import OwnerPassword from "./pages/OwnerPassword";
 import Saved from "./pages/Saved";
 import Stays from "./pages/Stays";
 import StudioPage from "./pages/StudioPage";
@@ -39,6 +40,8 @@ const simple: Record<string, [string, () => JSX.Element]> = {
   "/manage-booking": ["Manage my booking", () => <ManageBooking />],
   "/list-your-property": ["List your property", () => <ListYourProperty />],
   "/owner-login": ["Owner portal", () => <OwnerLogin />],
+  "/owner-login/forgot": ["Reset your password", () => <OwnerPassword key="forgot" step="forgot" />],
+  "/owner-login/reset": ["Set a new password", () => <OwnerPassword key="reset" step="reset" />],
   "/blog": ["The Nest Journal", () => <BlogIndex />],
   "/help": ["Help center", () => <Help />],
   "/house-rules": ["House rules & check-in", () => <HouseRules />],

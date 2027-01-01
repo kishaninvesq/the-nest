@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Menu } from "../controls";
 import { Button, Icon, IconButton } from "../nest";
 import { navigate, useQuery } from "../router";
-import { CopyButton } from "../ui";
 import { Timeline } from "./Timeline";
 import { Thread } from "../owner/Screens";
 import {
@@ -31,6 +30,7 @@ import {
   flow,
   importantFields,
   infoItems,
+  isJoining,
   isPendingApp,
   jvcAverage,
   listingById,
@@ -50,6 +50,7 @@ import {
   type OwnerAccount,
 } from "./flow";
 import { CheckLine, ListingPill, ListingPreview, OwnerIdViewer, OwnerPill } from "./flowUi";
+import InviteOwner, { InvitedPanel, InvitePill } from "./InviteOwner";
 import { StatementSheet } from "./Money";
 import { useHq, useSelected } from "./store";
 import { Kpi } from "./Today";
@@ -85,10 +86,11 @@ export const legacyOf = (state: ReturnType<typeof useHq>["flow"], one: OwnerAcco
 });
 const joined = (one: OwnerAccount) =>
   one.since ?? (one.appliedOn !== undefined ? fullDay(one.appliedOn).replace(/^\w+ /, "") : "—");
-const segments = ["All", "Pending approval", "Info requested", "Active", "Suspended", "Rejected"] as const;
+const segments = ["All", "Invited", "Pending approval", "Info requested", "Active", "Suspended", "Rejected"] as const;
 type Segment = (typeof segments)[number];
 const inSegment: Record<Segment, (one: OwnerAccount) => boolean> = {
   All: () => true,
+  Invited: isJoining,
   "Pending approval": isPendingApp,
   "Info requested": (one) => one.status === "Info requested",
   Active: (one) => one.status === "Approved",
@@ -119,8 +121,8 @@ function MaskedContact({ owner }: { owner: OwnerAccount }) {
   const maskEmail = (email: string) => email.replace(/^(.).*(@.*)$/, "$1•••$2");
   return (
     <span className="masked-contact">
-      <span>{shown ? owner.email : maskEmail(owner.email)}</span>
-      <span>{shown ? owner.phone.replace(/•/g, "4") : owner.phone.replace(/\d(?=.{4})/g, (digit, at) => (at > 4 ? "•" : digit))}</span>
+      {owner.email && <span>{shown ? owner.email : maskEmail(owner.email)}</span>}
+      {owner.phone && <span>{shown ? owner.phone.replace(/•/g, "4") : owner.phone.replace(/\d(?=.{4})/g, (digit, at) => (at > 4 ? "•" : digit))}</span>}
       {!shown && may("contacts") && (
         <button type="button" className="hq-link" onClick={() => setAsking(true)}>
           Reveal
@@ -148,69 +150,6 @@ function MaskedContact({ owner }: { owner: OwnerAccount }) {
   );
 }
 
-function InviteOwner({ onClose }: { onClose: () => void }) {
-  const { me, showToast } = useHq();
-  const [name, setName] = useState("");
-  const [via, setVia] = useState<"Email" | "WhatsApp">("WhatsApp");
-  const [contact, setContact] = useState("");
-  const [link, setLink] = useState("");
-  const full = link ? new URL(link, window.location.origin).href : "";
-  return (
-    <FormPanel
-      title="Invite an owner"
-      sub="They get a link to sign up. Their name is filled in for them."
-      submit="Send invite"
-      disabled={!name.trim() || contact.trim().length < 5}
-      onSubmit={() => {
-        setLink(flow.invite(name.trim(), via, me));
-        showToast({ message: `Invite sent to ${name.trim()}` });
-      }}
-      onClose={onClose}
-      footer={
-        link ? (
-          <div className="foot-actions">
-            <Button variant="secondary" onClick={() => navigate(link)}>
-              Open the sign-up
-            </Button>
-            <Button onClick={onClose}>Done</Button>
-          </div>
-        ) : undefined
-      }
-    >
-      {link ? (
-        <>
-          <p className="inline-note tone-success" role="status">
-            <Icon name="check" size={16} />
-            Invite sent to {name} by {via.toLowerCase()}. Their name is filled in when they open it.
-          </p>
-          <div className="copy-row">
-            <code>{full}</code>
-            <CopyButton value={full} label="Copy the invite link" announce="Link copied" />
-          </div>
-        </>
-      ) : (
-        <>
-          <Input label="Owner’s name">
-            {(id) => <input id={id} placeholder="e.g. Sara Al Marri" value={name} onChange={(event) => setName(event.target.value)} />}
-          </Input>
-          <Tabs label="Send by" tabs={["WhatsApp", "Email"] as const} value={via} onChange={setVia} />
-          <Input label={via === "Email" ? "Email" : "WhatsApp number"}>
-            {(id) => (
-              <input
-                id={id}
-                type={via === "Email" ? "email" : "tel"}
-                placeholder={via === "Email" ? "name@example.com" : "+971 50 000 0000"}
-                value={contact}
-                onChange={(event) => setContact(event.target.value)}
-              />
-            )}
-          </Input>
-        </>
-      )}
-    </FormPanel>
-  );
-}
-
 /* ───────────── Owners list ───────────── */
 export function OwnersScreen({ rest }: { rest: string[] }) {
   const [id, tab] = rest;
@@ -229,7 +168,10 @@ function OwnersList() {
   const [inviting, setInviting] = useQuery("new");
   const [suspending, setSuspending] = useState<OwnerAccount | null>(null);
   const people = state.accounts.filter((one) => one.submitted);
-  const rows = people
+  // People who were invited are listed too, but only count as owners once they apply.
+  const listed = [...people, ...state.accounts.filter(isJoining)];
+  const rank = (one: OwnerAccount) => (isPendingApp(one) ? 2 : isJoining(one) ? 1 : 0);
+  const rows = listed
     .filter(inSegment[segment])
     .map((one) => {
       const units = unitsOf(state, one.id);
@@ -240,7 +182,7 @@ function OwnersList() {
         payout: units.length ? statementFor(bookings, legacyOf(state, one), 1, expenses).net : 0,
       };
     })
-    .sort((a, b) => Number(isPendingApp(b.one)) - Number(isPendingApp(a.one)));
+    .sort((a, b) => rank(b.one) - rank(a.one));
   const open = state.accounts.find((one) => one.id === selected);
   return (
     <div className="hq-stack">
@@ -263,7 +205,7 @@ function OwnersList() {
         tabs={segments}
         value={segment}
         onChange={setSegment}
-        counts={Object.fromEntries(segments.map((one) => [one, people.filter(inSegment[one]).length]))}
+        counts={Object.fromEntries(segments.map((one) => [one, listed.filter(inSegment[one]).length]))}
       />
       <DataTable
         key={segment}
@@ -305,10 +247,16 @@ function OwnersList() {
                   {listings.length}
                 </span>
               ) : (
-                <small>{one.status === "Approved" ? "None yet" : `${one.app.property.units || "?"} declared`}</small>
+                <small>{one.status === "Approved" ? "None yet" : isJoining(one) ? "—" : `${one.app.property.units || "?"} declared`}</small>
               ),
           },
-          { key: "status", label: "Status", sort: ({ one }) => one.status, text: ({ one }) => one.status, cell: ({ one }) => <OwnerPill status={one.status} /> },
+          {
+            key: "status",
+            label: "Status",
+            sort: ({ one }) => (isJoining(one) ? "Invited" : one.status),
+            text: ({ one }) => (isJoining(one) ? "Invited" : one.status),
+            cell: ({ one }) => (isJoining(one) ? <InvitePill owner={one} /> : <OwnerPill status={one.status} />),
+          },
           { key: "mode", label: "Management", text: ({ one }) => one.mode, cell: ({ one }) => (one.status === "Approved" || one.status === "Suspended" ? <small>{one.mode}</small> : <small>—</small>) },
           { key: "joined", label: "Joined", sort: ({ one }) => one.appliedOn ?? 0, text: ({ one }) => joined(one), cell: ({ one }) => joined(one) },
           { key: "gross", label: "This month", end: true, sort: ({ gross }) => gross, text: ({ gross }) => gross, cell: ({ gross }) => (gross ? aed(gross) : "—") },
@@ -317,6 +265,7 @@ function OwnersList() {
             key: "more",
             label: "",
             cell: ({ one }) => {
+              if (isJoining(one)) return null;
               const options = [
                 ...(may("owners.as") ? [{ label: "View as owner", meta: "Read-only, logged", onSelect: () => viewAs(one, me) }] : []),
                 ...(may("owners.message") ? [{ label: "Message", onSelect: () => navigate(`/hq/owners/${one.id}/messages`) }] : []),
@@ -334,8 +283,16 @@ function OwnersList() {
           },
         ]}
       />
-      {open && <OwnerInspector owner={open} onClose={() => select("")} />}
-      {inviting && may("owners.invite") && <InviteOwner onClose={() => setInviting("")} />}
+      {open && (isJoining(open) ? <InvitedPanel owner={open} contact={<MaskedContact owner={open} />} onClose={() => select("")} /> : <OwnerInspector owner={open} onClose={() => select("")} />)}
+      {inviting && may("owners.invite") && (
+        <InviteOwner
+          onClose={() => setInviting("")}
+          onSent={(id) => {
+            setInviting("");
+            select(id);
+          }}
+        />
+      )}
       {suspending && <SuspendDialog owner={suspending} onClose={() => setSuspending(null)} />}
     </div>
   );
@@ -672,7 +629,7 @@ function ApplicationReview({ id }: { id: string }) {
               )}
             </div>,
           )}
-          {section("property", <Facts rows={[["Units", app.property.units || "—"], ["Buildings or areas", app.property.areas || "—"], ["Rented now", app.property.rented], ["Furnished", app.property.furnished]]} />)}
+          {section("property", <Facts rows={[["Units", app.property.units || "—"], ["Buildings or areas", app.property.areas || "—"], ["Rented now", app.property.rented], ["Furnished", app.property.furnished], ...(app.property.deed ? ([["Title deed", app.property.deed]] as [string, ReactNode][]) : []), ...(app.property.permit ? ([["DET permit", app.property.permit]] as [string, ReactNode][]) : [])]} />)}
           {section(
             "payout",
             app.payout.later ? (

@@ -3,7 +3,9 @@ import { Button, Icon, IconButton, type IconName } from "../nest";
 import { aed } from "./data";
 import {
   firstName,
+  isIban,
   listingLook,
+  maskIban,
   ownerLook,
   photoSrc,
   type ListingContent,
@@ -12,7 +14,7 @@ import {
   type OwnerStatus,
 } from "./flow";
 import { useHq } from "./store";
-import { Choose, NoDocuments, type Tone } from "./ui";
+import { Choose, Input, NoDocuments, type Tone } from "./ui";
 
 /* ───────────── Status pills, with what each one means in a tooltip ───────────── */
 export function HintPill({
@@ -249,6 +251,36 @@ export function FileField({
         )}
       </div>
     </div>
+  );
+}
+
+/** Masked once it's saved and you move on; shown again while you edit it. */
+export function IbanField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [editing, setEditing] = useState(!value);
+  const ok = isIban(value);
+  return (
+    <Input label="IBAN" hint={ok ? "Looks right." : "A UAE IBAN starts with AE and has 23 characters."}>
+      {(id) =>
+        editing ? (
+          <input
+            id={id}
+            value={value}
+            autoComplete="off"
+            spellCheck={false}
+            inputMode="text"
+            onChange={(event) => onChange(event.target.value.toUpperCase())}
+            onBlur={() => ok && setEditing(false)}
+          />
+        ) : (
+          <div className="masked-field">
+            <output id={id}>{maskIban(value)}</output>
+            <Button variant="ghost" onClick={() => setEditing(true)}>
+              Change
+            </Button>
+          </div>
+        )
+      }
+    </Input>
   );
 }
 

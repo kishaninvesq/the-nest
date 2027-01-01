@@ -744,25 +744,32 @@ span.mark:not(.is-on) {
 }
 
 /* ───────────────────────── 7. Permissions ───────────────────────── */
-.permissions,
-.rights-floors {
+.permissions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
-.hq .rights-floors > .card {
+/* Two stacks of cards, one under the other. Flex rather than CSS columns, so a captured design keeps them. */
+.rights-floors,
+.rights-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hq .rights-stack > .card {
   padding: 0;
 }
-/* Side by side as soon as two tables fit. Each keeps its rows together. */
+/* Side by side as soon as two tables fit. */
 @container main (min-width: 840px) {
   .rights-floors {
-    display: block;
-    columns: 2;
-    column-gap: 16px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 16px;
   }
-  .hq .rights-floors > .card {
-    margin-block-end: 16px;
-    break-inside: avoid;
+  .rights-stack {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 16px;
   }
 }
 

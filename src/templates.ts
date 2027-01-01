@@ -50,6 +50,7 @@ function sampleValues() {
     estimate_high: "AED [Y]",
     long_lease: "AED [Z]",
     review_link: `${site}/review`,
+    reset_link: `${site}/owner-login/reset?token=sample`,
   };
 }
 export type Values = ReturnType<typeof sampleValues>;
@@ -147,6 +148,8 @@ ${small(`Questions? ${link("Message us on WhatsApp", whatsappLink, "#FFFFFF")} o
 </html>`;
 }
 
+/** How long a password reset link works for. */
+export const resetMinutes = 60;
 const becauseBooked = "You’re getting this because you booked a stay with The Nest.";
 export type Email = {
   id: string;
@@ -386,6 +389,35 @@ export const emails: Email[] = [
             `This is an estimate, not a guarantee of income. ${link("How our fee works", `${site}/list-your-property#fees`)}`,
           ),
         ),
+      ].join(""),
+  },
+  {
+    id: "password-reset",
+    name: "Reset your password",
+    when: "Right after an owner asks to reset their password",
+    subject: () => "Reset your Owner portal password",
+    preview: () => `The link works for ${resetMinutes} minutes. Didn’t ask? Ignore this email.`,
+    why: "You’re getting this because someone asked to reset the password for your Owner portal account.",
+    rows: (v) =>
+      [
+        space(16),
+        row(kicker("Owner portal") + title(`Reset your <strong style="font-weight:600;">password</strong>`)),
+        space(16),
+        row(
+          text(
+            `Hi ${v.owner_name}, we got a request to reset the password for your Owner portal account. Choose a new one with the button below.`,
+          ),
+        ),
+        space(28),
+        row(button("Reset password", v.reset_link)),
+        space(24),
+        row(
+          small(
+            `The link works for ${resetMinutes} minutes and only once. If the button doesn’t work, paste this into your browser:<br>${link(v.reset_link, v.reset_link)}`,
+          ),
+        ),
+        space(28),
+        box(small("Didn’t ask for this? You can ignore this email. Your password stays the same.", ink)),
       ].join(""),
   },
 ];

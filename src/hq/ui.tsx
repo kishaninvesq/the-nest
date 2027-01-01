@@ -1167,6 +1167,17 @@ export function Confirm({
     </Dialog>
   );
 }
+/** Asks before unsaved changes are lost. */
+export function useGuard(dirty: boolean) {
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const guard = (run: () => void) => (dirty ? setLeaving(() => run) : run());
+  const ask = leaving && (
+    <Confirm title="Leave without saving?" action="Leave" keep="Keep editing" onClose={() => setLeaving(null)} onConfirm={leaving}>
+      <p>The changes you made here are not saved yet.</p>
+    </Confirm>
+  );
+  return { guard, ask };
+}
 export function Switch({
   label,
   on,

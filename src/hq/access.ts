@@ -92,7 +92,7 @@ const catalogue = [
     icon: "users",
     about: "Owners, their homes and their payouts.",
     acts: [
-      { key: "owners.invite", as: "add", label: "Invite owners", about: "Send a link to sign up." },
+      { key: "owners.invite", as: "add", label: "Invite owners", about: "Send a link, and add documents for them." },
       { key: "owners.manage", as: "edit", label: "Change owners", about: "Suspend, reinstate, and set who runs the home." },
       { key: "owners.close", as: "delete", label: "Close accounts", about: "End the agreement. Their records are kept." },
       { key: "owners.approve", label: "Decide on applications", about: "Approve, reject or ask for more." },
